@@ -3,7 +3,6 @@
 package key_access
 
 import (
-	"bytes"
 	"context"
 	"crypto"
 	"crypto/rand"
@@ -21,10 +20,6 @@ import (
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials/insecure"
 	"google.golang.org/protobuf/types/known/timestamppb"
-
-	"github.com/cloudflare/circl/kem/kyber/kyber1024"
-	"github.com/cloudflare/circl/kem/kyber/kyber512"
-	"github.com/cloudflare/circl/kem/kyber/kyber768"
 )
 
 // ---------------------------------------------------------------------------
@@ -36,6 +31,8 @@ func TestUnit_isFIPSKeyTypeAllowed_RSATypes(t *testing.T) {
 		keyManager.KeyType_KEY_TYPE_RSA_2048,
 		keyManager.KeyType_KEY_TYPE_RSA_3072,
 		keyManager.KeyType_KEY_TYPE_RSA_4096,
+		keyManager.KeyType_KEY_TYPE_ML_KEM_768,
+		keyManager.KeyType_KEY_TYPE_ML_KEM_1024,
 	}
 	for _, kt := range allowedTypes {
 		if !isFIPSKeyTypeAllowed(kt) {
@@ -58,191 +55,6 @@ func TestUnit_isFIPSKeyTypeAllowed_NonRSATypes(t *testing.T) {
 		if isFIPSKeyTypeAllowed(kt) {
 			t.Errorf("isFIPSKeyTypeAllowed(%v) = true, want false", kt)
 		}
-	}
-}
-
-// ---------------------------------------------------------------------------
-// encryptDEKWithSharedSecret
-// ---------------------------------------------------------------------------
-
-func TestUnit_encryptDEKWithSharedSecret_HappyPath(t *testing.T) {
-	srv := newTestServer()
-
-	dek := make([]byte, 32)
-	if _, err := rand.Read(dek); err != nil {
-		t.Fatalf("rand.Read dek: %v", err)
-	}
-	sharedSecret := make([]byte, 32)
-	if _, err := rand.Read(sharedSecret); err != nil {
-		t.Fatalf("rand.Read sharedSecret: %v", err)
-	}
-	kemCiphertext := []byte("kem-ciphertext-prefix")
-
-	result, err := srv.encryptDEKWithSharedSecret(dek, sharedSecret, kemCiphertext)
-	if err != nil {
-		t.Fatalf("encryptDEKWithSharedSecret: %v", err)
-	}
-
-	// Result must be non-empty
-	if len(result) == 0 {
-		t.Fatal("encryptDEKWithSharedSecret returned empty result")
-	}
-
-	// Result must start with the KEM ciphertext prefix
-	if !bytes.HasPrefix(result, kemCiphertext) {
-		t.Errorf("result does not start with kemCiphertext prefix; got len=%d, prefix len=%d", len(result), len(kemCiphertext))
-	}
-
-	// There must be additional bytes beyond the prefix (the AES-GCM ciphertext)
-	if len(result) <= len(kemCiphertext) {
-		t.Error("result should contain more bytes than just the KEM ciphertext")
-	}
-}
-
-func TestUnit_encryptDEKWithSharedSecret_LargerSharedSecret(t *testing.T) {
-	// sharedSecret longer than 32 bytes — only first 32 bytes are used
-	srv := newTestServer()
-
-	dek := make([]byte, 16)
-	rand.Read(dek)
-	sharedSecret := make([]byte, 64)
-	rand.Read(sharedSecret)
-	kemCiphertext := []byte("ct")
-
-	result, err := srv.encryptDEKWithSharedSecret(dek, sharedSecret, kemCiphertext)
-	if err != nil {
-		t.Fatalf("encryptDEKWithSharedSecret with 64-byte secret: %v", err)
-	}
-	if !bytes.HasPrefix(result, kemCiphertext) {
-		t.Error("result should start with kemCiphertext")
-	}
-}
-
-func TestUnit_encryptDEKWithSharedSecret_DeterministicPrefixNonceVariance(t *testing.T) {
-	// Two calls with the same inputs should produce different ciphertexts (random nonce)
-	// but both must start with the same KEM ciphertext.
-	srv := newTestServer()
-
-	dek := make([]byte, 32)
-	rand.Read(dek)
-	sharedSecret := make([]byte, 32)
-	rand.Read(sharedSecret)
-	kemCiphertext := []byte("fixed-kem-ct")
-
-	result1, err1 := srv.encryptDEKWithSharedSecret(dek, sharedSecret, kemCiphertext)
-	result2, err2 := srv.encryptDEKWithSharedSecret(dek, sharedSecret, kemCiphertext)
-	if err1 != nil || err2 != nil {
-		t.Fatalf("encryptDEKWithSharedSecret errors: %v, %v", err1, err2)
-	}
-
-	if !bytes.HasPrefix(result1, kemCiphertext) || !bytes.HasPrefix(result2, kemCiphertext) {
-		t.Error("both results should start with kemCiphertext")
-	}
-	// Because nonce is random, the two results should differ
-	if bytes.Equal(result1, result2) {
-		t.Error("two calls with same inputs should produce different ciphertexts (random nonce)")
-	}
-}
-
-// ---------------------------------------------------------------------------
-// encryptDEKWithKyber
-// ---------------------------------------------------------------------------
-
-func TestUnit_encryptDEKWithKyber_Kyber512(t *testing.T) {
-	srv := newTestServer()
-	pub, _, err := kyber512.Scheme().GenerateKeyPair()
-	if err != nil {
-		t.Fatalf("GenerateKeyPair kyber512: %v", err)
-	}
-	dek := make([]byte, 32)
-	rand.Read(dek)
-
-	result, handled, err := srv.encryptDEKWithKyber(pub, dek)
-	if err != nil {
-		t.Fatalf("encryptDEKWithKyber Kyber512: %v", err)
-	}
-	if !handled {
-		t.Error("expected handled=true for kyber512.PublicKey")
-	}
-	if len(result) == 0 {
-		t.Error("encryptDEKWithKyber Kyber512 returned empty result")
-	}
-}
-
-func TestUnit_encryptDEKWithKyber_Kyber768(t *testing.T) {
-	srv := newTestServer()
-	pub, _, err := kyber768.Scheme().GenerateKeyPair()
-	if err != nil {
-		t.Fatalf("GenerateKeyPair kyber768: %v", err)
-	}
-	dek := make([]byte, 32)
-	rand.Read(dek)
-
-	result, handled, err := srv.encryptDEKWithKyber(pub, dek)
-	if err != nil {
-		t.Fatalf("encryptDEKWithKyber Kyber768: %v", err)
-	}
-	if !handled {
-		t.Error("expected handled=true for kyber768.PublicKey")
-	}
-	if len(result) == 0 {
-		t.Error("encryptDEKWithKyber Kyber768 returned empty result")
-	}
-}
-
-func TestUnit_encryptDEKWithKyber_Kyber1024(t *testing.T) {
-	srv := newTestServer()
-	pub, _, err := kyber1024.Scheme().GenerateKeyPair()
-	if err != nil {
-		t.Fatalf("GenerateKeyPair kyber1024: %v", err)
-	}
-	dek := make([]byte, 32)
-	rand.Read(dek)
-
-	result, handled, err := srv.encryptDEKWithKyber(pub, dek)
-	if err != nil {
-		t.Fatalf("encryptDEKWithKyber Kyber1024: %v", err)
-	}
-	if !handled {
-		t.Error("expected handled=true for kyber1024.PublicKey")
-	}
-	if len(result) == 0 {
-		t.Error("encryptDEKWithKyber Kyber1024 returned empty result")
-	}
-}
-
-func TestUnit_encryptDEKWithKyber_UnknownKeyType(t *testing.T) {
-	srv := newTestServer()
-	dek := []byte("dek")
-
-	result, handled, err := srv.encryptDEKWithKyber(unsupportedKeyType{}, dek)
-	if err != nil {
-		t.Fatalf("unexpected error for unknown type: %v", err)
-	}
-	if handled {
-		t.Error("expected handled=false for unknown key type")
-	}
-	if result != nil {
-		t.Error("expected nil result for unknown key type")
-	}
-}
-
-// Verify that encryptDEK dispatches to the Kyber path for a Kyber512 key
-func TestUnit_encryptDEK_Kyber512(t *testing.T) {
-	srv := newTestServer()
-	pub, _, err := kyber512.Scheme().GenerateKeyPair()
-	if err != nil {
-		t.Fatalf("GenerateKeyPair: %v", err)
-	}
-	dek := make([]byte, 32)
-	rand.Read(dek)
-
-	result, err := srv.encryptDEK(pub, dek)
-	if err != nil {
-		t.Fatalf("encryptDEK with Kyber512: %v", err)
-	}
-	if len(result) == 0 {
-		t.Fatal("encryptDEK Kyber512 returned empty ciphertext")
 	}
 }
 

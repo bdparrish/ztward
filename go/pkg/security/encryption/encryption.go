@@ -12,6 +12,10 @@ const (
 	KYBER768  Algorithm = "KYBER768"
 	KYBER1024 Algorithm = "KYBER1024"
 
+	// FIPS 203 ML-KEM. MLKEM1024 is the CNSA 2.0 choice.
+	MLKEM768  Algorithm = "MLKEM768"
+	MLKEM1024 Algorithm = "MLKEM1024"
+
 	// Classical asymmetric encryption algorithms
 	RSA2048 Algorithm = "RSA2048"
 	RSA3072 Algorithm = "RSA3072"
@@ -27,6 +31,9 @@ var fipsApprovedAlgorithms = map[Algorithm]struct{}{
 	RSA2048: {},
 	RSA3072: {},
 	RSA4096: {},
+	// crypto/mlkem is part of the Go Cryptographic Module.
+	MLKEM768:  {},
+	MLKEM1024: {},
 }
 
 // ParseAlgorithm converts a string (usually from an environment variable)
@@ -39,6 +46,10 @@ func ParseAlgorithm(alg string) (Algorithm, error) {
 		return KYBER768, nil
 	case KYBER1024:
 		return KYBER1024, nil
+	case MLKEM768:
+		return MLKEM768, nil
+	case MLKEM1024:
+		return MLKEM1024, nil
 	case RSA2048:
 		return RSA2048, nil
 	case RSA3072:

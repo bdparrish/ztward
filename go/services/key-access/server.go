@@ -594,11 +594,11 @@ func (s *Server) parsePublicKeyPEM(pemData string, keyType keyManager.KeyType) (
 		return nil, fmt.Errorf("failed to decode PEM block")
 	}
 
-	if publicKey, ok, err := parseKyberPublicKey(block.Bytes, keyType); ok {
+	if publicKey, ok, err := parsePQPublicKey(block.Bytes, keyType); ok {
 		if err != nil {
 			return nil, err
 		}
-		logger.Info("Parsed KYBER public key")
+		logger.Info("Parsed %s public key", keyType)
 		return publicKey, nil
 	}
 
@@ -656,37 +656,11 @@ func (s *Server) encryptDEK(publicKey crypto.PublicKey, dek []byte) ([]byte, err
 		return append(ephemeralPubKey, ciphertext...), nil
 
 	default:
-		if encrypted, ok, err := s.encryptDEKWithKyber(publicKey, dek); ok {
+		if encrypted, ok, err := keyManager.WrapDEKWithMLKEM(publicKey, dek); ok {
 			return encrypted, err
 		}
 		return nil, fmt.Errorf("unsupported public key type: %T", publicKey)
 	}
-}
-
-// encryptDEKWithSharedSecret encrypts the DEK using a KEM shared secret
-func (s *Server) encryptDEKWithSharedSecret(dek, sharedSecret, kemCiphertext []byte) ([]byte, error) {
-	// Use the shared secret to encrypt the DEK with AES-GCM
-	block, err := aes.NewCipher(sharedSecret[:32]) // Use first 32 bytes for AES-256
-	if err != nil {
-		return nil, fmt.Errorf("failed to create cipher: %w", err)
-	}
-
-	gcm, err := cipher.NewGCM(block)
-	if err != nil {
-		return nil, fmt.Errorf("failed to create GCM: %w", err)
-	}
-
-	nonce := make([]byte, gcm.NonceSize())
-	if _, err := rand.Read(nonce); err != nil {
-		return nil, fmt.Errorf("failed to generate nonce: %w", err)
-	}
-
-	// Encrypt the DEK
-	encryptedDEK := gcm.Seal(nonce, nonce, dek, nil)
-
-	// Return: KEM ciphertext || encrypted DEK
-	// The KEM ciphertext is needed to decapsulate and recover the shared secret
-	return append(kemCiphertext, encryptedDEK...), nil
 }
 
 // getServicePublicKey returns the cached service public key for the given key ID, fetching and parsing it if needed.
@@ -726,7 +700,9 @@ func isFIPSKeyTypeAllowed(keyType keyManager.KeyType) bool {
 	switch keyType {
 	case keyManager.KeyType_KEY_TYPE_RSA_2048,
 		keyManager.KeyType_KEY_TYPE_RSA_3072,
-		keyManager.KeyType_KEY_TYPE_RSA_4096:
+		keyManager.KeyType_KEY_TYPE_RSA_4096,
+		keyManager.KeyType_KEY_TYPE_ML_KEM_768, // crypto/mlkem is in the Go Cryptographic Module
+		keyManager.KeyType_KEY_TYPE_ML_KEM_1024:
 		return true
 	default:
 		return false

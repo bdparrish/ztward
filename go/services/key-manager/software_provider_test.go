@@ -39,19 +39,16 @@ func TestSoftwareKeyProvider_KyberEncryptDecrypt(t *testing.T) {
 			provider.SetKeyStore(keyStore)
 
 			keyID := "test-" + tt.name
-			keyPair, err := provider.GenerateKeyPair(ctx, tt.keyType, keyID, nil)
-			if err != nil {
-				t.Fatalf("GenerateKeyPair() error = %v", err)
-			}
+			keyPair := legacyKyberKeyPair(t, provider, tt.keyType, keyID)
 			if err := keyStore.StoreKeyPair(ctx, keyPair); err != nil {
 				t.Fatalf("StoreKeyPair() error = %v", err)
 			}
 
 			plaintext := []byte("this-is-a-test-dek")
 
-			ciphertext, err := provider.Encrypt(ctx, keyID, plaintext)
+			ciphertext, _, err := provider.encryptWithKyber(keyPair.PublicKey, plaintext)
 			if err != nil {
-				t.Fatalf("Encrypt() error = %v", err)
+				t.Fatalf("encryptWithKyber() error = %v", err)
 			}
 
 			if len(ciphertext) <= tt.ciphertextSizeHint {

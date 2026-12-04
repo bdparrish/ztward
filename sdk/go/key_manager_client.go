@@ -29,15 +29,20 @@ type KeyManagerClient struct {
 type KeyType int32
 
 const (
-	KeyTypeRSA2048   KeyType = 1
-	KeyTypeRSA3072   KeyType = 2
-	KeyTypeRSA4096   KeyType = 3
-	KeyTypeECC256    KeyType = 4
-	KeyTypeECC384    KeyType = 5
-	KeyTypeECC521    KeyType = 6
-	KeyTypeKyber512  KeyType = 7
-	KeyTypeKyber768  KeyType = 8
+	KeyTypeRSA2048 KeyType = 1
+	KeyTypeRSA3072 KeyType = 2
+	KeyTypeRSA4096 KeyType = 3
+	KeyTypeECC256  KeyType = 4
+	KeyTypeECC384  KeyType = 5
+	KeyTypeECC521  KeyType = 6
+	// Deprecated: round-3 Kyber is decrypt-only. Use KeyTypeMLKEM1024.
+	KeyTypeKyber512 KeyType = 7
+	// Deprecated: round-3 Kyber is decrypt-only. Use KeyTypeMLKEM1024.
+	KeyTypeKyber768 KeyType = 8
+	// Deprecated: round-3 Kyber is decrypt-only. Use KeyTypeMLKEM1024.
 	KeyTypeKyber1024 KeyType = 9
+	KeyTypeMLKEM768  KeyType = 10 // FIPS 203 ML-KEM-768
+	KeyTypeMLKEM1024 KeyType = 11 // FIPS 203 ML-KEM-1024 (CNSA 2.0)
 )
 
 // ClientKey represents a registered client public key.
@@ -56,7 +61,7 @@ type ClientKey struct {
 type RegisterKeyRequest struct {
 	ClientID     string            // Client identifier
 	PublicKeyPEM string            // PEM-encoded public key
-	KeyType      KeyType           // Type of key (RSA, ECC, Kyber)
+	KeyType      KeyType           // Type of key (RSA, ECC, ML-KEM)
 	ExpiresAt    string            // Optional expiration time (RFC3339 format)
 	Metadata     map[string]string // Optional metadata
 }

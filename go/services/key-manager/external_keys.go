@@ -546,6 +546,10 @@ func parseKeyTypeString(value string) (KeyType, error) {
 		return KeyType_KEY_TYPE_KYBER_768, nil
 	case "KEY_TYPE_KYBER_1024", "KYBER1024":
 		return KeyType_KEY_TYPE_KYBER_1024, nil
+	case "KEY_TYPE_ML_KEM_768", "ML_KEM_768", "MLKEM768":
+		return KeyType_KEY_TYPE_ML_KEM_768, nil
+	case "KEY_TYPE_ML_KEM_1024", "ML_KEM_1024", "MLKEM1024":
+		return KeyType_KEY_TYPE_ML_KEM_1024, nil
 	default:
 		return KeyType_KEY_TYPE_UNSPECIFIED, fmt.Errorf("unsupported key_type %q", value)
 	}

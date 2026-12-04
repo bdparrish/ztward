@@ -107,17 +107,15 @@ func TestKyber512EncryptDecryptRoundtrip(t *testing.T) {
 	provider := NewSoftwareKeyProvider(nil)
 	provider.SetKeyStore(keyStore)
 
-	kp, err := provider.GenerateKeyPair(ctx, KeyType_KEY_TYPE_KYBER_512, "ky512-test", nil)
-	if err != nil {
-		t.Fatalf("GenerateKeyPair KYBER_512 error = %v", err)
-	}
+	kp := legacyKyberKeyPair(t, provider, KeyType_KEY_TYPE_KYBER_512, "ky512-test")
+	var err error
 	// Store so Decrypt can find the key pair
 	if err := keyStore.StoreKeyPair(ctx, kp); err != nil {
 		t.Fatalf("StoreKeyPair: %v", err)
 	}
 
 	plaintext := []byte("hello kyber-512")
-	ct, err := provider.Encrypt(ctx, kp.KeyID, plaintext)
+	ct, _, err := provider.encryptWithKyber(kp.PublicKey, plaintext)
 	if err != nil {
 		t.Fatalf("Encrypt KYBER_512 error = %v", err)
 	}
@@ -137,16 +135,14 @@ func TestKyber768EncryptDecryptRoundtrip(t *testing.T) {
 	provider := NewSoftwareKeyProvider(nil)
 	provider.SetKeyStore(keyStore)
 
-	kp, err := provider.GenerateKeyPair(ctx, KeyType_KEY_TYPE_KYBER_768, "ky768-test", nil)
-	if err != nil {
-		t.Fatalf("GenerateKeyPair KYBER_768 error = %v", err)
-	}
+	kp := legacyKyberKeyPair(t, provider, KeyType_KEY_TYPE_KYBER_768, "ky768-test")
+	var err error
 	if err := keyStore.StoreKeyPair(ctx, kp); err != nil {
 		t.Fatalf("StoreKeyPair: %v", err)
 	}
 
 	plaintext := []byte("hello kyber-768")
-	ct, err := provider.Encrypt(ctx, kp.KeyID, plaintext)
+	ct, _, err := provider.encryptWithKyber(kp.PublicKey, plaintext)
 	if err != nil {
 		t.Fatalf("Encrypt KYBER_768 error = %v", err)
 	}
@@ -166,16 +162,14 @@ func TestKyber1024EncryptDecryptRoundtrip(t *testing.T) {
 	provider := NewSoftwareKeyProvider(nil)
 	provider.SetKeyStore(keyStore)
 
-	kp, err := provider.GenerateKeyPair(ctx, KeyType_KEY_TYPE_KYBER_1024, "ky1024-test", nil)
-	if err != nil {
-		t.Fatalf("GenerateKeyPair KYBER_1024 error = %v", err)
-	}
+	kp := legacyKyberKeyPair(t, provider, KeyType_KEY_TYPE_KYBER_1024, "ky1024-test")
+	var err error
 	if err := keyStore.StoreKeyPair(ctx, kp); err != nil {
 		t.Fatalf("StoreKeyPair: %v", err)
 	}
 
 	plaintext := []byte("hello kyber-1024")
-	ct, err := provider.Encrypt(ctx, kp.KeyID, plaintext)
+	ct, _, err := provider.encryptWithKyber(kp.PublicKey, plaintext)
 	if err != nil {
 		t.Fatalf("Encrypt KYBER_1024 error = %v", err)
 	}

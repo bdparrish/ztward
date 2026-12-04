@@ -180,10 +180,26 @@ encryption:
 **Settings:**
 - `algorithm`: Encryption algorithm to use. Available algorithms:
 
-  **Post-Quantum Cryptography (KEM-based):**
-  - `KYBER512` - Post-quantum key encapsulation (NIST Level 1)
-  - `KYBER768` - Post-quantum key encapsulation (NIST Level 3, recommended)
-  - `KYBER1024` - Post-quantum key encapsulation (NIST Level 5)
+  **Post-Quantum Cryptography (FIPS 203 ML-KEM):**
+  - `MLKEM1024` - ML-KEM-1024 (NIST Category 5). **Recommended.** This is the
+    KEM that NSA's CNSA 2.0 suite specifies for national security systems.
+  - `MLKEM768` - ML-KEM-768 (NIST Category 3)
+
+  ML-KEM comes from Go's standard `crypto/mlkem`, which is part of the Go
+  Cryptographic Module, so it is available in FIPS builds. ML-KEM-512 is not
+  offered, because the standard library doesn't provide it and CNSA 2.0 doesn't allow it.
+
+  **Deprecated: round-3 Kyber (`KYBER512`, `KYBER768`, `KYBER1024`):** this is
+  pre-standard Kyber and is *not* interoperable with FIPS 203 ML-KEM. Kyber
+  is now decrypt-only. DEKs already wrapped with a Kyber key still decrypt, but
+  the service rejects creating Kyber keys, registering Kyber client keys, and
+  wrapping new DEKs to Kyber keys. The Key Manager refuses to start when
+  `algorithm` is a `KYBER*` value. Switch to `MLKEM1024`.
+
+  **Upgrading an existing PostgreSQL deployment:** before you create ML-KEM keys, run
+  `deployment/postgres/migrations/2026-12-04-mlkem-key-types.sql` once against
+  `ztward_keymanager`. It widens the `key_type` CHECK constraints. Fresh
+  databases get the new constraints from the init scripts.
 
   **Classical RSA:**
   - `RSA2048` - RSA 2048-bit keys (default, minimum recommended)

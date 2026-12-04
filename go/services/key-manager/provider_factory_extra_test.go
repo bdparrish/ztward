@@ -177,9 +177,11 @@ func TestAlgorithmToKeyType(t *testing.T) {
 		{encryption.ECC_P256, KeyType_KEY_TYPE_ECC_P256, false},
 		{encryption.ECC_P384, KeyType_KEY_TYPE_ECC_P384, false},
 		{encryption.ECC_P521, KeyType_KEY_TYPE_ECC_P521, false},
-		{encryption.KYBER512, KeyType_KEY_TYPE_KYBER_512, false},
-		{encryption.KYBER768, KeyType_KEY_TYPE_KYBER_768, false},
-		{encryption.KYBER1024, KeyType_KEY_TYPE_KYBER_1024, false},
+		{encryption.MLKEM768, KeyType_KEY_TYPE_ML_KEM_768, false},
+		{encryption.MLKEM1024, KeyType_KEY_TYPE_ML_KEM_1024, false},
+		{encryption.KYBER512, KeyType_KEY_TYPE_UNSPECIFIED, true},
+		{encryption.KYBER768, KeyType_KEY_TYPE_UNSPECIFIED, true},
+		{encryption.KYBER1024, KeyType_KEY_TYPE_UNSPECIFIED, true},
 		{encryption.Algorithm("UNKNOWN"), KeyType_KEY_TYPE_UNSPECIFIED, true},
 	}
 

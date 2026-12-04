@@ -58,6 +58,14 @@ func (s *Server) RegisterClientKey(ctx context.Context, req *RegisterClientKeyRe
 		}
 	}
 
+	if isKyberKeyType(keyType) {
+		return &RegisterClientKeyResponse{
+			Success:      false,
+			ErrorMessage: errKyberDecryptOnly.Error(),
+			Timestamp:    timestamppb.Now(),
+		}, nil
+	}
+
 	if s.fipsEnabled && !isFIPSClientKeyTypeAllowed(keyType) {
 		return &RegisterClientKeyResponse{
 			Success:      false,

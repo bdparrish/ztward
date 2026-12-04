@@ -609,6 +609,10 @@ func parseKeyType(s string) KeyType {
 		return KeyType_KEY_TYPE_KYBER_768
 	case "Kyber1024":
 		return KeyType_KEY_TYPE_KYBER_1024
+	case "MLKEM768":
+		return KeyType_KEY_TYPE_ML_KEM_768
+	case "MLKEM1024":
+		return KeyType_KEY_TYPE_ML_KEM_1024
 	default:
 		return KeyType_KEY_TYPE_RSA_2048
 	}
@@ -634,6 +638,10 @@ func keyTypeToString(kt KeyType) string {
 		return "Kyber768"
 	case KeyType_KEY_TYPE_KYBER_1024:
 		return "Kyber1024"
+	case KeyType_KEY_TYPE_ML_KEM_768:
+		return "MLKEM768"
+	case KeyType_KEY_TYPE_ML_KEM_1024:
+		return "MLKEM1024"
 	default:
 		return "RSA2048"
 	}

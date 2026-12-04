@@ -34,7 +34,7 @@ CREATE TABLE IF NOT EXISTS admin_keys (
 CREATE TABLE IF NOT EXISTS key_pairs (
     id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
     key_id VARCHAR(255) NOT NULL UNIQUE,
-    key_type VARCHAR(50) NOT NULL CHECK (key_type IN ('RSA2048', 'RSA3072', 'RSA4096', 'ECC256', 'ECC384', 'ECC521', 'Kyber512', 'Kyber768', 'Kyber1024')),
+    key_type VARCHAR(50) NOT NULL CHECK (key_type IN ('RSA2048', 'RSA3072', 'RSA4096', 'ECC256', 'ECC384', 'ECC521', 'Kyber512', 'Kyber768', 'Kyber1024', 'MLKEM768', 'MLKEM1024')),
     key_size INTEGER,
     provider_type VARCHAR(50) NOT NULL CHECK (provider_type IN ('software', 'hsm', 'smartcard')),
 
@@ -72,7 +72,7 @@ CREATE TABLE IF NOT EXISTS client_keys (
     id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
     subject_id VARCHAR(255) NOT NULL,
     key_id VARCHAR(255) NOT NULL UNIQUE,
-    key_type VARCHAR(50) NOT NULL CHECK (key_type IN ('RSA2048', 'RSA3072', 'RSA4096', 'ECC256', 'ECC384', 'ECC521', 'Kyber512', 'Kyber768', 'Kyber1024')),
+    key_type VARCHAR(50) NOT NULL CHECK (key_type IN ('RSA2048', 'RSA3072', 'RSA4096', 'ECC256', 'ECC384', 'ECC521', 'Kyber512', 'Kyber768', 'Kyber1024', 'MLKEM768', 'MLKEM1024')),
 
     -- Public key information
     public_key_pem TEXT NOT NULL,

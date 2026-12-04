@@ -415,6 +415,9 @@ func (s *InMemoryClientKeyStore) publicKeyToPEM(publicKey crypto.PublicKey) (str
 		return string(pemBlock), keyType, nil
 
 	default:
+		if pemValue, keyType, ok := mlkemPublicKeyToPEM(publicKey); ok {
+			return pemValue, keyType, nil
+		}
 		if pemValue, keyType, ok, err := publicKeyToPEMIfKyber(publicKey); ok {
 			return pemValue, keyType, err
 		}
@@ -427,6 +430,13 @@ func (s *InMemoryClientKeyStore) parsePublicKeyPEM(pemData string, keyType KeyTy
 	block, _ := pem.Decode([]byte(pemData))
 	if block == nil {
 		return nil, fmt.Errorf("failed to decode PEM block")
+	}
+
+	if publicKey, ok, err := ParseMLKEMPublicKey(block.Bytes, keyType); ok {
+		if err != nil {
+			return nil, err
+		}
+		return publicKey, nil
 	}
 
 	if publicKey, ok, err := parseKyberPublicKeyFromPEM(block.Bytes, keyType); ok {
