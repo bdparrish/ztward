@@ -108,6 +108,14 @@ spec:
     ports:
     - protocol: TCP
       port: {{ .Values.keycloak.service.port }}
+  # Allow from Platform (token verification)
+  - from:
+    - podSelector:
+        matchLabels:
+          {{- include "ztward.platform.selectorLabels" . | nindent 10 }}
+    ports:
+    - protocol: TCP
+      port: {{ .Values.keycloak.service.port }}
   # Allow from Key Access
   - from:
     - podSelector:
@@ -200,6 +208,14 @@ spec:
     ports:
     - protocol: TCP
       port: {{ .Values.redis.service.port }}
+  # Allow to Keycloak (token verification)
+  - to:
+    - podSelector:
+        matchLabels:
+          {{- include "ztward.keycloak.selectorLabels" . | nindent 10 }}
+    ports:
+    - protocol: TCP
+      port: {{ .Values.keycloak.service.port }}
   # Allow DNS
   - to:
     - namespaceSelector: {}

@@ -4,15 +4,14 @@
 // which provides DEK (Data Encryption Key) wrapping and unwrapping with ABAC.
 //
 // Authentication:
-// The service requires a JWT token in the Authorization header.
-// For testing, use mock tokens:
-//   - "user-token"  : Regular user (user123) with limited access
-//   - "admin-token" : Admin user (admin456) with full access
+// The service requires a real OIDC access token in the Authorization header;
+// there are no mock tokens. Obtain one from Keycloak (for example with
+// `ztdf-client login`) and pass it with -token.
 //
 // Usage:
 //
-//	go run main.go -addr=localhost:50053 -token=user-token
-//	go run main.go -addr=localhost:50053 -token=admin-token
+//	go run main.go -addr=localhost:50053 -token="$TOKEN"
+//	go run main.go -addr=localhost:50053 -token="$ADMIN_TOKEN" -admin
 package main
 
 import (
@@ -37,7 +36,8 @@ import (
 
 var (
 	addr         = flag.String("addr", "localhost:50053", "the address to connect to")
-	token        = flag.String("token", "user-token", "JWT token for authentication (use 'user-token' or 'admin-token' for testing)")
+	token        = flag.String("token", "", "OIDC access token issued by Keycloak (required)")
+	runAdmin     = flag.Bool("admin", false, "also run the admin example (the token must belong to an admin user)")
 	clientKeyID  = flag.String("client-key-id", "", "client key ID registered with the key manager")
 	clientKeyPEM = flag.String("client-key-file", "", "path to the client's RSA private key PEM file")
 	policyB64    = flag.String("policy", "", "base64-encoded ZTDF policy (optional)")
@@ -171,10 +171,10 @@ func main() {
 	log.Printf("Unauthorized Access Granted: %t", unauthorizedResp.AccessGranted)
 	log.Printf("Unauthorized Access Reason: %s", unauthorizedResp.AccessReason)
 
-	// Example 4: Test with admin user (requires using -token=admin-token flag)
+	// Example 4: Test with admin user (requires the -admin flag and an admin's token)
 	log.Println("=== Admin User Testing ===")
-	if *token == "admin-token" {
-		log.Println("Running as admin user (admin456)")
+	if *runAdmin {
+		log.Println("Running admin example")
 
 		adminWrapped, err := ztdf.WrapDEKWithPrivateKey(privateKey, mockDEK)
 		if err != nil {
@@ -202,14 +202,11 @@ func main() {
 		log.Printf("Admin Wrap Access Reason: %s", adminWrapResp.AccessReason)
 		log.Printf("Admin Applied Rules: %v", adminWrapResp.AppliedRules)
 	} else {
-		log.Println("Skipping admin tests (use -token=admin-token to run as admin)")
+		log.Println("Skipping admin tests (pass -admin with an admin user's token to run them)")
 	}
 
 	log.Println("=== Key Access Client Example Completed Successfully ===")
-	log.Println("NOTE: To test different users, use the -token flag:")
-	log.Println("  -token=user-token   : Regular user (user123)")
-	log.Println("  -token=admin-token  : Admin user (admin456)")
-	log.Println("  -token=<custom>     : Custom user with ID matching the token")
+	log.Println("NOTE: To test different users, pass each user's Keycloak access token with -token")
 }
 
 func loadRSAPrivateKey(path string) (*rsa.PrivateKey, error) {

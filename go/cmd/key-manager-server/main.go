@@ -121,10 +121,12 @@ func main() {
 	unaryInterceptors = append(unaryInterceptors, licenseEnforcer.UnaryServerInterceptor())
 	unaryInterceptors = append(unaryInterceptors, rateLimiter.UnaryServerInterceptor())
 
-	// Only add auth interceptor if auth service is configured
-	if keyManagerServer.GetAuthService() != nil {
-		unaryInterceptors = append(unaryInterceptors, keyManagerServer.GetAuthService().AuthInterceptor())
+	// Authentication is mandatory: refuse to serve without it.
+	if keyManagerServer.GetAuthService() == nil {
+		logger.Error("OIDC authentication is not configured; refusing to start (set oidc.enabled: true)")
+		os.Exit(1)
 	}
+	unaryInterceptors = append(unaryInterceptors, keyManagerServer.GetAuthService().AuthInterceptor())
 
 	grpcServerOpts := []grpc.ServerOption{
 		grpc.ChainUnaryInterceptor(unaryInterceptors...),

@@ -593,7 +593,9 @@
         "acr",
         "roles",
         "profile",
-        "email"
+        "email",
+        "ztward-key-access-aud",
+        "ztward-key-manager-aud"
       ],
       "optionalClientScopes": [
         "address",

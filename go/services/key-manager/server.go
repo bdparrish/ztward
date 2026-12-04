@@ -107,14 +107,10 @@ func NewServer(encryptionAlgo encryption.Algorithm, cfg *config.Config) (*Server
 	dekService := NewDEKUnwrappingService(keyStore, providerFactory, clientKeyStore, cfg.Security.FIPS.Enabled)
 	logger.Info("DEK service initialized with client key store")
 
-	// Create auth service from config (nil is acceptable for tests)
+	// Create auth service from config (nil only when OIDC is disabled, for tests)
 	authService, err := createAuthServiceFromConfig(cfg)
 	if err != nil {
-		logger.Warn("failed to create OIDC auth service: %v", err)
-		return nil, err
-	}
-	if authService == nil {
-		logger.Info("running without OIDC authentication")
+		return nil, fmt.Errorf("failed to create OIDC auth service: %w", err)
 	}
 
 	// Create key integrity manager for client key verification
@@ -258,37 +254,28 @@ func initializePostgresKeyStore(databaseURL, adminKeyProvider, adminKeyConfig st
 	}, nil
 }
 
-// createAuthServiceFromConfig creates an auth service from configuration
+// createAuthServiceFromConfig creates an auth service from configuration.
+// It returns (nil, nil) only when OIDC is explicitly disabled, which the server
+// binary refuses to run with. OIDC that is enabled but cannot be initialised is
+// an error: the server must never come up silently unauthenticated.
 func createAuthServiceFromConfig(cfg *config.Config) (*auth.AuthService, error) {
-	// Check if OIDC is enabled
 	if !cfg.OIDC.Enabled {
-		logger.Info("OIDC is disabled in configuration - auth service will be nil")
-		return nil, nil // Return nil service, not an error
+		logger.Warn("OIDC is disabled in configuration - no auth service created")
+		return nil, nil
 	}
-
-	// Validate OIDC configuration
-	if cfg.OIDC.IssuerURL == "" {
-		logger.Warn("OIDC configuration incomplete (issuer URL) - auth service will be nil")
-		return nil, nil // Return nil service for incomplete config in tests
-	}
-
-	if cfg.OIDC.ClientID == "" {
-		logger.Warn("OIDC configuration incomplete (client ID) - auth service will be nil")
-		return nil, nil // Return nil service for incomplete config in tests
+	if cfg.OIDC.IssuerURL == "" || cfg.OIDC.ClientID == "" {
+		return nil, fmt.Errorf("OIDC configuration incomplete: issuer_url and client_id are required")
 	}
 
 	// Set default scopes if not specified
 	if len(cfg.OIDC.Scopes) == 0 {
-		logger.Warn("OIDC configuration incomplete (scopes)")
 		cfg.OIDC.Scopes = []string{"profile", "email", "groups"}
 	}
 
 	logger.Info("Initializing OIDC auth with issuer: %s, client: %s", cfg.OIDC.IssuerURL, cfg.OIDC.ClientID)
 	authService, err := auth.NewAuthService(&cfg.OIDC)
 	if err != nil {
-		// If OIDC provider is unreachable (development without Docker), return nil
-		logger.Warn("OIDC provider unreachable: %v - auth service will be nil", err)
-		return nil, nil
+		return nil, fmt.Errorf("failed to initialize OIDC provider: %w", err)
 	}
 	return authService, nil
 }

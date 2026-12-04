@@ -9,11 +9,13 @@ import (
 
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials/insecure"
+	"google.golang.org/grpc/metadata"
 	"google.golang.org/protobuf/types/known/structpb"
 )
 
 var (
-	addr = flag.String("addr", "localhost:50051", "the address to connect to")
+	addr  = flag.String("addr", "localhost:50051", "the address to connect to")
+	token = flag.String("token", "", "OIDC access token issued by Keycloak (required: the platform service authenticates every call)")
 )
 
 func main() {
@@ -32,6 +34,7 @@ func main() {
 	// Set up context with timeout
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
+	ctx = metadata.AppendToOutgoingContext(ctx, "authorization", "Bearer "+*token)
 
 	// Example 1: Test GetDecision for a regular user
 	log.Println("=== Testing GetDecision ===")

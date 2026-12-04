@@ -140,6 +140,10 @@ type OIDCConfig struct {
 	Scopes              []string `mapstructure:"scopes"`
 	AllowInsecureIssuer bool     `mapstructure:"allow_insecure_issuer"`
 	SkipClientIDCheck   bool     `mapstructure:"skip_client_id_check"`
+	// MockAuth lets the PAP run with a mock that accepts every request when OIDC
+	// is disabled. Local development only: it must be set explicitly and is
+	// refused under a production label.
+	MockAuth bool `mapstructure:"mock_auth"`
 }
 
 // ServicesConfig holds connection information for other services
@@ -383,6 +387,7 @@ func setDefaults(v *viper.Viper) {
 
 	// OIDC defaults
 	v.SetDefault("oidc.enabled", false)
+	v.SetDefault("oidc.mock_auth", false)
 	v.SetDefault("oidc.scopes", []string{"openid", "profile", "email"})
 
 	// Service discovery defaults
@@ -441,6 +446,11 @@ func validateConfig(cfg *Config) error {
 	// for local development only and must never run under a production label.
 	if cfg.IsProduction() && cfg.OIDC.AllowInsecureIssuer {
 		return fmt.Errorf("oidc.allow_insecure_issuer must be false when service.environment is %q", cfg.Service.Environment)
+	}
+
+	// mock_auth disables authentication entirely; it must never run in production.
+	if cfg.IsProduction() && cfg.OIDC.MockAuth {
+		return fmt.Errorf("oidc.mock_auth must be false when service.environment is %q", cfg.Service.Environment)
 	}
 
 	// Validate server port
@@ -590,6 +600,13 @@ func (c *Config) IsDevelopment() bool {
 // IsProduction returns true if running in production mode
 func (c *Config) IsProduction() bool {
 	return c.Service.Environment == "production" || c.Service.Environment == "prod"
+}
+
+// MockAuthAllowed reports whether a server may fall back to mock authentication:
+// only when OIDC is off, mock auth was explicitly requested, and the environment
+// is not production.
+func (c *Config) MockAuthAllowed() bool {
+	return !c.OIDC.Enabled && c.OIDC.MockAuth && !c.IsProduction()
 }
 
 // MaskSensitive returns a copy of the config with sensitive values masked

@@ -3,6 +3,7 @@ package config
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -1308,4 +1309,39 @@ func TestApplyFeatureFlags_Observability(t *testing.T) {
 				"Observability flag should override metrics flag")
 		}
 	})
+}
+
+// Mock auth accepts every request, so it must be an explicit opt-in and never
+// available under a production label or alongside real OIDC.
+func TestMockAuthAllowed(t *testing.T) {
+	tests := []struct {
+		name string
+		env  string
+		oidc OIDCConfig
+		want bool
+	}{
+		{"default config is not mock", "development", OIDCConfig{}, false},
+		{"explicit opt-in in development", "development", OIDCConfig{MockAuth: true}, true},
+		{"opt-in ignored when OIDC is enabled", "development", OIDCConfig{Enabled: true, MockAuth: true}, false},
+		{"opt-in refused in production", "production", OIDCConfig{MockAuth: true}, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			cfg := &Config{Service: ServiceConfig{Name: "pap", Environment: tt.env}, OIDC: tt.oidc}
+			if got := cfg.MockAuthAllowed(); got != tt.want {
+				t.Errorf("MockAuthAllowed() = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestValidate_MockAuthRejectedInProduction(t *testing.T) {
+	cfg := &Config{
+		Service: ServiceConfig{Name: "pap", Environment: "production"},
+		Server:  ServerConfig{Port: 8080},
+		OIDC:    OIDCConfig{MockAuth: true},
+	}
+	if err := validateConfig(cfg); err == nil || !strings.Contains(err.Error(), "oidc.mock_auth") {
+		t.Errorf("validateConfig() = %v, want an oidc.mock_auth error", err)
+	}
 }

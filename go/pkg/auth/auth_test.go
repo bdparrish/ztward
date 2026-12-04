@@ -10,6 +10,7 @@ import (
 	"math/big"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -194,339 +195,6 @@ func TestGetUserFromContext_Success(t *testing.T) {
 	}
 }
 
-func TestMockValidateToken_AdminToken(t *testing.T) {
-	authService := &AuthService{
-		config: &config.OIDCConfig{},
-	}
-
-	claims, err := authService.MockValidateToken(context.Background(), "admin-token")
-
-	if err != nil {
-		t.Fatalf("Unexpected error: %v", err)
-	}
-
-	if claims.Sub != "admin456" {
-		t.Errorf("Expected Sub 'admin456', got %s", claims.Sub)
-	}
-
-	if claims.Email != "admin@example.com" {
-		t.Errorf("Expected Email 'admin@example.com', got %s", claims.Email)
-	}
-
-	if !claims.EmailVerified {
-		t.Error("Expected EmailVerified to be true")
-	}
-
-	if len(claims.Roles) != 2 {
-		t.Errorf("Expected 2 roles, got %d", len(claims.Roles))
-	}
-
-	if claims.Roles[0] != "admin" || claims.Roles[1] != "user" {
-		t.Errorf("Expected roles [admin, user], got %v", claims.Roles)
-	}
-
-	if len(claims.Groups) != 1 || claims.Groups[0] != "administrators" {
-		t.Errorf("Expected groups [administrators], got %v", claims.Groups)
-	}
-}
-
-func TestMockValidateToken_UserToken(t *testing.T) {
-	authService := &AuthService{
-		config: &config.OIDCConfig{},
-	}
-
-	claims, err := authService.MockValidateToken(context.Background(), "user-token")
-
-	if err != nil {
-		t.Fatalf("Unexpected error: %v", err)
-	}
-
-	if claims.Sub != "user123" {
-		t.Errorf("Expected Sub 'user123', got %s", claims.Sub)
-	}
-
-	if claims.Email != "user@example.com" {
-		t.Errorf("Expected Email 'user@example.com', got %s", claims.Email)
-	}
-
-	if len(claims.Roles) != 1 || claims.Roles[0] != "user" {
-		t.Errorf("Expected roles [user], got %v", claims.Roles)
-	}
-
-	if len(claims.Groups) != 1 || claims.Groups[0] != "engineering" {
-		t.Errorf("Expected groups [engineering], got %v", claims.Groups)
-	}
-}
-
-func TestMockValidateToken_CustomToken(t *testing.T) {
-	authService := &AuthService{
-		config: &config.OIDCConfig{},
-	}
-
-	customToken := "custom-user"
-	claims, err := authService.MockValidateToken(context.Background(), customToken)
-
-	if err != nil {
-		t.Fatalf("Unexpected error: %v", err)
-	}
-
-	if claims.Sub != customToken {
-		t.Errorf("Expected Sub '%s', got %s", customToken, claims.Sub)
-	}
-
-	if claims.Email != "custom-user@example.com" {
-		t.Errorf("Expected Email 'custom-user@example.com', got %s", claims.Email)
-	}
-
-	if claims.Name != "User custom-user" {
-		t.Errorf("Expected Name 'User custom-user', got %s", claims.Name)
-	}
-
-	if len(claims.Roles) != 1 || claims.Roles[0] != "user" {
-		t.Errorf("Expected roles [user], got %v", claims.Roles)
-	}
-
-	if len(claims.Groups) != 1 || claims.Groups[0] != "default" {
-		t.Errorf("Expected groups [default], got %v", claims.Groups)
-	}
-}
-
-func TestMockValidateToken_JWTToken(t *testing.T) {
-	authService := &AuthService{
-		config: &config.OIDCConfig{},
-	}
-
-	// Create a test JWT token
-	claims := jwt.MapClaims{
-		"sub":                "jwt-user-123",
-		"email":              "jwt@example.com",
-		"email_verified":     true,
-		"preferred_username": "jwtuser",
-		"name":               "JWT User",
-		"given_name":         "JWT",
-		"family_name":        "User",
-		"roles":              []interface{}{"developer", "tester"},
-		"groups":             []interface{}{"dev-team"},
-		"scope":              "openid profile",
-	}
-
-	token := jwt.NewWithClaims(jwt.SigningMethodHS256, claims)
-	tokenString, err := token.SignedString([]byte("secret"))
-	if err != nil {
-		t.Fatalf("Failed to create test JWT: %v", err)
-	}
-
-	userClaims, err := authService.MockValidateToken(context.Background(), tokenString)
-
-	if err != nil {
-		t.Fatalf("Unexpected error: %v", err)
-	}
-
-	if userClaims.Sub != "jwt-user-123" {
-		t.Errorf("Expected Sub 'jwt-user-123', got %s", userClaims.Sub)
-	}
-
-	if userClaims.Email != "jwt@example.com" {
-		t.Errorf("Expected Email 'jwt@example.com', got %s", userClaims.Email)
-	}
-
-	if !userClaims.EmailVerified {
-		t.Error("Expected EmailVerified to be true")
-	}
-
-	if userClaims.PreferredUsername != "jwtuser" {
-		t.Errorf("Expected PreferredUsername 'jwtuser', got %s", userClaims.PreferredUsername)
-	}
-
-	if len(userClaims.Roles) != 2 {
-		t.Errorf("Expected 2 roles, got %d", len(userClaims.Roles))
-	}
-
-	if len(userClaims.Groups) != 1 {
-		t.Errorf("Expected 1 group, got %d", len(userClaims.Groups))
-	}
-}
-
-func TestCreateMockClaims(t *testing.T) {
-	authService := &AuthService{
-		config: &config.OIDCConfig{},
-	}
-
-	tests := []struct {
-		name           string
-		token          string
-		expectedSub    string
-		expectedEmail  string
-		expectedRoles  []string
-		expectedGroups []string
-	}{
-		{
-			name:           "admin token",
-			token:          "admin-token",
-			expectedSub:    "admin456",
-			expectedEmail:  "admin@example.com",
-			expectedRoles:  []string{"admin", "user"},
-			expectedGroups: []string{"administrators"},
-		},
-		{
-			name:           "user token",
-			token:          "user-token",
-			expectedSub:    "user123",
-			expectedEmail:  "user@example.com",
-			expectedRoles:  []string{"user"},
-			expectedGroups: []string{"engineering"},
-		},
-		{
-			name:           "custom token",
-			token:          "test123",
-			expectedSub:    "test123",
-			expectedEmail:  "test123@example.com",
-			expectedRoles:  []string{"user"},
-			expectedGroups: []string{"default"},
-		},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			claims := authService.createMockClaims(tt.token)
-
-			if claims.Sub != tt.expectedSub {
-				t.Errorf("Expected Sub '%s', got '%s'", tt.expectedSub, claims.Sub)
-			}
-
-			if claims.Email != tt.expectedEmail {
-				t.Errorf("Expected Email '%s', got '%s'", tt.expectedEmail, claims.Email)
-			}
-
-			if len(claims.Roles) != len(tt.expectedRoles) {
-				t.Errorf("Expected %d roles, got %d", len(tt.expectedRoles), len(claims.Roles))
-			}
-
-			if len(claims.Groups) != len(tt.expectedGroups) {
-				t.Errorf("Expected %d groups, got %d", len(tt.expectedGroups), len(claims.Groups))
-			}
-
-			if !claims.EmailVerified {
-				t.Error("Expected EmailVerified to be true")
-			}
-		})
-	}
-}
-
-func TestGetStringClaim(t *testing.T) {
-	claims := jwt.MapClaims{
-		"string_field": "test value",
-		"number_field": 123,
-		"bool_field":   true,
-	}
-
-	tests := []struct {
-		name     string
-		key      string
-		expected string
-	}{
-		{"existing string", "string_field", "test value"},
-		{"non-existing", "missing", ""},
-		{"wrong type number", "number_field", ""},
-		{"wrong type bool", "bool_field", ""},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			result := getStringClaim(claims, tt.key)
-			if result != tt.expected {
-				t.Errorf("getStringClaim(%s) = %s, want %s", tt.key, result, tt.expected)
-			}
-		})
-	}
-}
-
-func TestGetBoolClaim(t *testing.T) {
-	claims := jwt.MapClaims{
-		"bool_true":    true,
-		"bool_false":   false,
-		"string_field": "true",
-		"number_field": 1,
-	}
-
-	tests := []struct {
-		name     string
-		key      string
-		expected bool
-	}{
-		{"existing bool true", "bool_true", true},
-		{"existing bool false", "bool_false", false},
-		{"non-existing", "missing", false},
-		{"wrong type string", "string_field", false},
-		{"wrong type number", "number_field", false},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			result := getBoolClaim(claims, tt.key)
-			if result != tt.expected {
-				t.Errorf("getBoolClaim(%s) = %v, want %v", tt.key, result, tt.expected)
-			}
-		})
-	}
-}
-
-func TestGetStringArrayClaim(t *testing.T) {
-	claims := jwt.MapClaims{
-		"string_array": []interface{}{"role1", "role2", "role3"},
-		"mixed_array":  []interface{}{"string", 123, true},
-		"string_field": "not an array",
-		"empty_array":  []interface{}{},
-	}
-
-	tests := []struct {
-		name     string
-		key      string
-		expected []string
-	}{
-		{
-			name:     "valid string array",
-			key:      "string_array",
-			expected: []string{"role1", "role2", "role3"},
-		},
-		{
-			name:     "mixed array",
-			key:      "mixed_array",
-			expected: []string{"string", "", ""},
-		},
-		{
-			name:     "non-existing",
-			key:      "missing",
-			expected: []string{},
-		},
-		{
-			name:     "wrong type string",
-			key:      "string_field",
-			expected: []string{},
-		},
-		{
-			name:     "empty array",
-			key:      "empty_array",
-			expected: []string{},
-		},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			result := getStringArrayClaim(claims, tt.key)
-			if len(result) != len(tt.expected) {
-				t.Errorf("getStringArrayClaim(%s) length = %d, want %d", tt.key, len(result), len(tt.expected))
-				return
-			}
-			for i := range result {
-				if result[i] != tt.expected[i] {
-					t.Errorf("getStringArrayClaim(%s)[%d] = %s, want %s", tt.key, i, result[i], tt.expected[i])
-				}
-			}
-		})
-	}
-}
-
 // TestGetRealmRoles verifies extraction of nested Keycloak realm roles from the
 // realm_access.roles claim, tolerating absent/malformed shapes (fail-safe: nil).
 func TestGetRealmRoles(t *testing.T) {
@@ -629,115 +297,6 @@ func TestDedupeStrings(t *testing.T) {
 	}
 }
 
-// TestMockValidateToken_RealmAccessRoles verifies that a token carrying realm
-// roles under the nested realm_access.roles claim populates UserClaims.Roles,
-// and that IsAdmin() reports true when "admin" is present.
-func TestMockValidateToken_RealmAccessRoles(t *testing.T) {
-	authService := &AuthService{config: &config.OIDCConfig{}}
-
-	claims := jwt.MapClaims{
-		"sub":                "admin456",
-		"preferred_username": "admin456",
-		"realm_access": map[string]interface{}{
-			"roles": []interface{}{"admin", "user"},
-		},
-	}
-	token := jwt.NewWithClaims(jwt.SigningMethodHS256, claims)
-	tokenString, err := token.SignedString([]byte("secret"))
-	if err != nil {
-		t.Fatalf("Failed to create test JWT: %v", err)
-	}
-
-	userClaims, err := authService.MockValidateToken(context.Background(), tokenString)
-	if err != nil {
-		t.Fatalf("Unexpected error: %v", err)
-	}
-
-	if !containsRole(userClaims.Roles, "admin") {
-		t.Errorf("expected Roles to contain 'admin', got %v", userClaims.Roles)
-	}
-	if !containsRole(userClaims.Roles, "user") {
-		t.Errorf("expected Roles to contain 'user', got %v", userClaims.Roles)
-	}
-	if !userClaims.IsAdmin() {
-		t.Error("expected IsAdmin() to be true for token with admin realm role")
-	}
-	if !userClaims.HasRole("user") {
-		t.Error("expected HasRole('user') to be true")
-	}
-}
-
-// TestMockValidateToken_FlatRolesBackwardCompat verifies the flat top-level
-// "roles" claim still populates UserClaims.Roles (backward compatibility).
-func TestMockValidateToken_FlatRolesBackwardCompat(t *testing.T) {
-	authService := &AuthService{config: &config.OIDCConfig{}}
-
-	claims := jwt.MapClaims{
-		"sub":   "user123",
-		"roles": []interface{}{"developer", "tester"},
-	}
-	token := jwt.NewWithClaims(jwt.SigningMethodHS256, claims)
-	tokenString, err := token.SignedString([]byte("secret"))
-	if err != nil {
-		t.Fatalf("Failed to create test JWT: %v", err)
-	}
-
-	userClaims, err := authService.MockValidateToken(context.Background(), tokenString)
-	if err != nil {
-		t.Fatalf("Unexpected error: %v", err)
-	}
-
-	if !containsRole(userClaims.Roles, "developer") || !containsRole(userClaims.Roles, "tester") {
-		t.Errorf("expected flat roles to be preserved, got %v", userClaims.Roles)
-	}
-	if userClaims.IsAdmin() {
-		t.Error("expected IsAdmin() to be false for non-admin token")
-	}
-}
-
-// TestMockValidateToken_RolesUnionDeduped verifies that flat and realm roles are
-// merged into a deduped union (no duplicate "user").
-func TestMockValidateToken_RolesUnionDeduped(t *testing.T) {
-	authService := &AuthService{config: &config.OIDCConfig{}}
-
-	claims := jwt.MapClaims{
-		"sub":   "admin456",
-		"roles": []interface{}{"user", "flatonly"},
-		"realm_access": map[string]interface{}{
-			"roles": []interface{}{"admin", "user"},
-		},
-	}
-	token := jwt.NewWithClaims(jwt.SigningMethodHS256, claims)
-	tokenString, err := token.SignedString([]byte("secret"))
-	if err != nil {
-		t.Fatalf("Failed to create test JWT: %v", err)
-	}
-
-	userClaims, err := authService.MockValidateToken(context.Background(), tokenString)
-	if err != nil {
-		t.Fatalf("Unexpected error: %v", err)
-	}
-
-	// Expect union: user, flatonly, admin — with "user" appearing exactly once.
-	userCount := 0
-	for _, r := range userClaims.Roles {
-		if r == "user" {
-			userCount++
-		}
-	}
-	if userCount != 1 {
-		t.Errorf("expected 'user' to appear exactly once (deduped), got %d in %v", userCount, userClaims.Roles)
-	}
-	for _, want := range []string{"user", "flatonly", "admin"} {
-		if !containsRole(userClaims.Roles, want) {
-			t.Errorf("expected union to contain %q, got %v", want, userClaims.Roles)
-		}
-	}
-	if !userClaims.IsAdmin() {
-		t.Error("expected IsAdmin() to be true (admin from realm roles)")
-	}
-}
-
 // containsRole is a small test helper (avoids importing slices in test).
 func containsRole(roles []string, role string) bool {
 	for _, r := range roles {
@@ -746,63 +305,6 @@ func containsRole(roles []string, role string) bool {
 		}
 	}
 	return false
-}
-
-func TestAuthInterceptor_WithMockValidation(t *testing.T) {
-	// Create auth service with nil verifier (will use mock validation)
-	authService := &AuthService{
-		config:   &config.OIDCConfig{},
-		verifier: nil,
-	}
-
-	interceptor := authService.AuthInterceptor()
-
-	called := false
-	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		called = true
-
-		// Verify user claims were added to context
-		claims, err := GetUserFromContext(ctx)
-		if err != nil {
-			t.Errorf("Failed to get user from context: %v", err)
-		}
-
-		if claims.Sub != "user123" {
-			t.Errorf("Expected Sub 'user123', got %s", claims.Sub)
-		}
-
-		// Verify other context values
-		if userID := ctx.Value("user_id"); userID != "user123" {
-			t.Errorf("Expected user_id 'user123', got %v", userID)
-		}
-
-		if userEmail := ctx.Value("user_email"); userEmail != "user@example.com" {
-			t.Errorf("Expected user_email 'user@example.com', got %v", userEmail)
-		}
-
-		return "response", nil
-	}
-
-	md := metadata.New(map[string]string{
-		"authorization": "Bearer user-token",
-	})
-	ctx := metadata.NewIncomingContext(context.Background(), md)
-
-	resp, err := interceptor(ctx, "request", &grpc.UnaryServerInfo{
-		FullMethod: "/api.Service/TestMethod",
-	}, handler)
-
-	if err != nil {
-		t.Fatalf("Unexpected error: %v", err)
-	}
-
-	if !called {
-		t.Error("Handler was not called")
-	}
-
-	if resp != "response" {
-		t.Errorf("Expected response 'response', got %v", resp)
-	}
 }
 
 func TestAuthInterceptor_MissingToken(t *testing.T) {
@@ -1229,109 +731,6 @@ func TestAuthInterceptor_PublicMethod(t *testing.T) {
 	}
 }
 
-func TestAuthInterceptor_WithOIDCVerifier_FallbackToMock(t *testing.T) {
-	server, _ := createMockOIDCServer(t)
-	defer server.Close()
-
-	cfg := &config.OIDCConfig{
-		IssuerURL: server.URL,
-		ClientID:  "test-client",
-	}
-
-	authService, err := NewAuthService(cfg)
-	if err != nil {
-		t.Fatalf("Failed to create auth service: %v", err)
-	}
-
-	interceptor := authService.AuthInterceptor()
-
-	called := false
-	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		called = true
-
-		// Verify user claims were added to context
-		claims, err := GetUserFromContext(ctx)
-		if err != nil {
-			t.Errorf("Failed to get user from context: %v", err)
-		}
-
-		// Should have mock claims since OIDC validation will fail for mock token
-		if claims.Sub != "user123" {
-			t.Errorf("Expected Sub 'user123', got %s", claims.Sub)
-		}
-
-		return "response", nil
-	}
-
-	md := metadata.New(map[string]string{
-		"authorization": "Bearer user-token", // This will fail OIDC validation, fallback to mock
-	})
-	ctx := metadata.NewIncomingContext(context.Background(), md)
-
-	resp, err := interceptor(ctx, "request", &grpc.UnaryServerInfo{
-		FullMethod: "/api.Service/TestMethod",
-	}, handler)
-
-	if err != nil {
-		t.Fatalf("Unexpected error: %v", err)
-	}
-
-	if !called {
-		t.Error("Handler was not called")
-	}
-
-	if resp != "response" {
-		t.Errorf("Expected response 'response', got %v", resp)
-	}
-}
-
-func TestAuthInterceptor_InvalidTokenBothMethods(t *testing.T) {
-	server, _ := createMockOIDCServer(t)
-	defer server.Close()
-
-	cfg := &config.OIDCConfig{
-		IssuerURL: server.URL,
-		ClientID:  "test-client",
-	}
-
-	authService, err := NewAuthService(cfg)
-	if err != nil {
-		t.Fatalf("Failed to create auth service: %v", err)
-	}
-
-	interceptor := authService.AuthInterceptor()
-
-	called := false
-	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		called = true
-		return "response", nil
-	}
-
-	md := metadata.New(map[string]string{
-		"authorization": "Bearer completely-invalid-jwt-token-that-cannot-be-parsed",
-	})
-	ctx := metadata.NewIncomingContext(context.Background(), md)
-
-	_, err = interceptor(ctx, "request", &grpc.UnaryServerInfo{
-		FullMethod: "/api.Service/TestMethod",
-	}, handler)
-
-	// Should fail because token is invalid for both OIDC and mock validation
-	// Actually, mock validation will create claims from the token string, so this will succeed
-	// Let me check the mock validation logic again...
-	// Looking at MockValidateToken, it tries to parse as JWT first, and if that fails,
-	// it calls createMockClaims which always succeeds. So this test won't fail.
-	// Let me adjust this test.
-
-	if err != nil {
-		t.Fatalf("Unexpected error (mock validation should succeed): %v", err)
-	}
-
-	if !called {
-		t.Error("Handler was not called")
-	}
-}
-
 func TestAuthInterceptor_WithValidOIDCToken(t *testing.T) {
 	server, privateKey := createMockOIDCServer(t)
 	defer server.Close()
@@ -1401,5 +800,109 @@ func TestAuthInterceptor_WithValidOIDCToken(t *testing.T) {
 
 	if resp != "response" {
 		t.Errorf("Expected response 'response', got %v", resp)
+	}
+}
+
+// assertInterceptorDenies runs the interceptor with the given bearer token and fails the test
+// unless the call is rejected as Unauthenticated without reaching the handler.
+func assertInterceptorDenies(t *testing.T, authService *AuthService, token string) {
+	t.Helper()
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		t.Errorf("handler reached with unverified token %q", token)
+		return nil, nil
+	}
+	ctx := metadata.NewIncomingContext(context.Background(), metadata.Pairs("authorization", "Bearer "+token))
+	_, err := authService.AuthInterceptor()(ctx, "request", &grpc.UnaryServerInfo{FullMethod: "/api.Service/TestMethod"}, handler)
+	if status.Code(err) != codes.Unauthenticated {
+		t.Errorf("token %q: got %v, want Unauthenticated", token, err)
+	}
+}
+
+// forgedJWT returns an attacker-signed token claiming an admin identity.
+func forgedJWT(t *testing.T) string {
+	t.Helper()
+	token, err := jwt.NewWithClaims(jwt.SigningMethodHS256, jwt.MapClaims{
+		"sub":   "victim",
+		"roles": []string{"admin"},
+		"exp":   time.Now().Add(time.Hour).Unix(),
+	}).SignedString([]byte("attacker-key"))
+	if err != nil {
+		t.Fatalf("failed to sign forged token: %v", err)
+	}
+	return token
+}
+
+// A token that fails OIDC verification must be rejected, never re-parsed unverified.
+func TestAuthInterceptor_FailsClosedOnUnverifiedToken(t *testing.T) {
+	server, _ := createMockOIDCServer(t)
+	defer server.Close()
+
+	authService, err := NewAuthService(&config.OIDCConfig{IssuerURL: server.URL, ClientID: "test-client"})
+	if err != nil {
+		t.Fatalf("Failed to create auth service: %v", err)
+	}
+
+	for _, token := range []string{"admin-token", "user-token", "anything", forgedJWT(t)} {
+		assertInterceptorDenies(t, authService, token)
+	}
+}
+
+// An auth service without a verifier must reject every token.
+func TestAuthInterceptor_FailsClosedWithoutVerifier(t *testing.T) {
+	authService := &AuthService{config: &config.OIDCConfig{}}
+	for _, token := range []string{"admin-token", forgedJWT(t)} {
+		assertInterceptorDenies(t, authService, token)
+	}
+}
+
+// Services that require authentication must not start with OIDC off or half-configured.
+func TestNewRequiredAuthService_RejectsDisabledOrIncomplete(t *testing.T) {
+	tests := []struct {
+		name string
+		cfg  *config.OIDCConfig
+	}{
+		{"nil config", nil},
+		{"disabled", &config.OIDCConfig{IssuerURL: "http://127.0.0.1:1", ClientID: "c"}},
+		{"missing issuer", &config.OIDCConfig{Enabled: true, ClientID: "c"}},
+		{"missing client id", &config.OIDCConfig{Enabled: true, IssuerURL: "http://127.0.0.1:1"}},
+		{"unreachable provider", &config.OIDCConfig{Enabled: true, IssuerURL: "http://127.0.0.1:1", ClientID: "c"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			svc, err := NewRequiredAuthService(tt.cfg)
+			if err == nil || svc != nil {
+				t.Fatalf("got service=%v err=%v, want nil service and an error", svc, err)
+			}
+		})
+	}
+}
+
+// Keycloak puts realm roles under realm_access.roles; a verified token must
+// yield the deduplicated union of those and the flat roles claim, so IsAdmin
+// works for real tokens.
+func TestValidateToken_MergesRealmRoles(t *testing.T) {
+	server, privateKey := createMockOIDCServer(t)
+	defer server.Close()
+
+	authService, err := NewAuthService(&config.OIDCConfig{IssuerURL: server.URL, ClientID: "test-client"})
+	if err != nil {
+		t.Fatalf("Failed to create auth service: %v", err)
+	}
+
+	tokenString := createSignedJWT(t, privateKey, server.URL, map[string]interface{}{
+		"sub":          "admin456",
+		"roles":        []string{"user"},
+		"realm_access": map[string]interface{}{"roles": []string{"admin", "user"}},
+	})
+
+	claims, err := authService.ValidateToken(context.Background(), tokenString)
+	if err != nil {
+		t.Fatalf("Unexpected error: %v", err)
+	}
+	if got := strings.Join(claims.Roles, ","); got != "user,admin" {
+		t.Errorf("Roles = %q, want %q", got, "user,admin")
+	}
+	if !claims.IsAdmin() {
+		t.Error("IsAdmin() = false for a token with the admin realm role")
 	}
 }

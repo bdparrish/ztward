@@ -24,12 +24,14 @@ echo -e "${YELLOW}=== Platform Service PDP Integration Test ===${NC}\n"
 get_token() {
     local username=$1
     local password=$2
+    local client_id=${3:-ztward-pap}
+    local client_secret=${4-ztward-pap-secret} # pass "" for a public client
 
     response=$(curl -s -X POST \
         "${KEYCLOAK_URL}/realms/ztward/protocol/openid-connect/token" \
         -H "Content-Type: application/x-www-form-urlencoded" \
-        -d "client_id=ztward-pap" \
-        -d "client_secret=ztward-pap-secret" \
+        -d "client_id=${client_id}" \
+        ${client_secret:+-d "client_secret=${client_secret}"} \
         -d "grant_type=password" \
         -d "username=${username}" \
         -d "password=${password}")
@@ -114,13 +116,22 @@ echo -e "\n${YELLOW}Step 3: Test Platform Service GetDecision${NC}"
 
 FAILURES=0
 
+# The platform service authenticates every call and checks the token audience
+# (ztward-key-access). ztward-pap tokens do not carry it; ztward-cli tokens do.
+PLATFORM_TOKEN=$(get_token "admin456" "admin123" "ztward-cli" "")
+if [ -z "$PLATFORM_TOKEN" ] || [ "$PLATFORM_TOKEN" = "null" ]; then
+    echo -e "${RED}Failed to get platform access token from the ztward-cli client${NC}"
+    exit 1
+fi
+
 # check_decision NAME EXPECTED REQUEST_JSON
 check_decision() {
     local name=$1 expected=$2 request=$3
     echo -e "\n${YELLOW}${name}${NC}"
     local response decision
-    response=$(grpcurl ${GRPCURL_TLS_FLAGS} -d "$request" ${PLATFORM_ADDR} platform.PlatformService/GetDecision 2>&1) || true
-    decision=$(echo "$response" | jq -r '.decision // empty' 2>/dev/null)
+    response=$(grpcurl ${GRPCURL_TLS_FLAGS} -H "Authorization: Bearer ${PLATFORM_TOKEN}" -d "$request" ${PLATFORM_ADDR} platform.PlatformService/GetDecision 2>&1) || true
+    # grpcurl errors are not JSON; without "|| true" jq's exit 5 aborts the script silently
+    decision=$(echo "$response" | jq -r '.decision // empty' 2>/dev/null) || true
     if [ "$decision" = "$expected" ]; then
         echo -e "${GREEN}✓ ${decision}: $(echo "$response" | jq -r '.reason')${NC}"
     else

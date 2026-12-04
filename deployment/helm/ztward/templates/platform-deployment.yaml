@@ -27,6 +27,18 @@ spec:
       securityContext:
         {{- toYaml .Values.security.podSecurityContext | nindent 8 }}
       initContainers:
+      {{- if .Values.keycloak.enabled }}
+      - name: wait-for-keycloak
+        image: {{ include "ztward.busyboxImage" . }}
+        command:
+        - sh
+        - -c
+        - |
+          until nc -z {{ include "ztward.keycloak.serviceName" . }} {{ .Values.keycloak.service.port }}; do
+            echo "Waiting for Keycloak..."
+            sleep 2
+          done
+      {{- end }}
       {{- if .Values.postgresql.enabled }}
       - name: wait-for-postgresql
         image: {{ include "ztward.busyboxImage" . }}

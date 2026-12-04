@@ -15,7 +15,8 @@
 #   PLATFORM_ADDR            gRPC address for the platform service (default localhost:50051)
 #   KEY_MANAGER_ADDR         gRPC address for the key manager service (default localhost:50052)
 #   KEY_ACCESS_ADDR          gRPC address for the key access service (default localhost:50053)
-#   KEY_ACCESS_TOKEN         JWT token for the key access client (default user-token)
+#   KEY_ACCESS_TOKEN         Keycloak access token for the platform and key access clients
+#                            (default: read from ~/.ztdf/token.json; the services accept no mock tokens)
 #   KEY_ACCESS_CLIENT_KEY_ID Optional client key ID to reuse (falls back to metadata file)
 #   KEY_ACCESS_CLIENT_KEY_FILE Path to RSA private key PEM (default load-testing/k6/client-keys/private_key.pem)
 #
@@ -33,13 +34,13 @@ trap cleanup EXIT
 PLATFORM_ADDR="${PLATFORM_ADDR:-localhost:50051}"
 KEY_MANAGER_ADDR="${KEY_MANAGER_ADDR:-localhost:50052}"
 KEY_ACCESS_ADDR="${KEY_ACCESS_ADDR:-localhost:50053}"
-KEY_ACCESS_TOKEN="${KEY_ACCESS_TOKEN:-user-token}"
+KEY_ACCESS_TOKEN="${KEY_ACCESS_TOKEN:-}"
 KEY_ACCESS_CLIENT_KEY_FILE="${KEY_ACCESS_CLIENT_KEY_FILE:-${ROOT_DIR}/load-testing/k6/client-keys/private_key.pem}"
 KEY_ACCESS_POLICY_FILE="${KEY_ACCESS_POLICY_FILE:-${ROOT_DIR}/scripts/test-policy.json}"
 
 discover_key_access_token() {
 	local token_source="${HOME}/.ztdf/token.json"
-	if [[ -n "${KEY_ACCESS_TOKEN}" && "${KEY_ACCESS_TOKEN}" != "user-token" ]]; then
+	if [[ -n "${KEY_ACCESS_TOKEN}" ]]; then
 		return
 	fi
 	if [[ -f "${token_source}" ]]; then
@@ -150,7 +151,7 @@ build_client "key-access-client" "key-access-client"
 echo ">>> Exercising platform-service PDP endpoints"
 for round in 1 2; do
 	echo "--- Platform client run ${round} ---"
-	"${BIN_DIR}/platform-client" -addr "${PLATFORM_ADDR}" >/tmp/platform-observability.log 2>&1 && cat /tmp/platform-observability.log
+	"${BIN_DIR}/platform-client" -addr "${PLATFORM_ADDR}" -token "${KEY_ACCESS_TOKEN}" >/tmp/platform-observability.log 2>&1 && cat /tmp/platform-observability.log
 done
 
 echo

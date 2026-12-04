@@ -109,13 +109,13 @@ func main() {
 		}
 		logger.Startup("OIDC authentication initialized successfully")
 	} else {
-		// Without OIDC the PAP uses a mock that accepts every request, so never
-		// allow that under a production label.
-		if cfg.IsProduction() {
-			logger.Error("OIDC authentication is disabled in a production environment; refusing to start (set oidc.enabled: true)")
+		// Without OIDC the PAP would use a mock that accepts every request, so
+		// that needs an explicit opt-in and is never allowed in production.
+		if !cfg.MockAuthAllowed() {
+			logger.Error("OIDC authentication is disabled; refusing to start (set oidc.enabled: true, or oidc.mock_auth: true for local development only)")
 			os.Exit(1)
 		}
-		logger.Startup("Using mock authentication for development")
+		logger.Warn("Using MOCK authentication: every request is accepted. Local development only.")
 		authService = pap.NewMockAuthService()
 	}
 

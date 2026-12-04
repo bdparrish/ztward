@@ -69,10 +69,14 @@ make test-integration   # Run integration tests
 ## Current Configuration
 
 ### Authentication
-PAP service is currently using **mock authentication** for development because:
-- Keycloak returns `localhost` as issuer but PAP expects `keycloak` hostname
-- This is a known issue with Keycloak's hostname configuration in Docker
-- Mock auth allows full API testing without OIDC complexity
+The PAP authenticates with Keycloak (`oidc.enabled: true`). In Docker, Keycloak
+returns `localhost` as issuer while the PAP reaches it as `keycloak`, which
+`oidc.allow_insecure_issuer: true` handles for development.
+
+Mock authentication, which accepts every request, is available only for local
+development and only with the explicit opt-in `oidc.mock_auth: true` (with
+`oidc.enabled: false`). The PAP refuses to start without OIDC otherwise, and
+rejects `mock_auth` when `service.environment` is `production`.
 
 ### Database
 - **Database**: `ztward_pap`
@@ -157,7 +161,7 @@ GET    /api/v1/audit-logs/:id     # Get audit log
 # Check service health
 curl http://localhost:8090/health
 
-# Test with mock authentication (dev mode)
+# Test with mock authentication (requires oidc.mock_auth: true; local development only)
 curl -H "Authorization: Bearer mock-token" \
      http://localhost:8090/api/v1/policies
 ```
@@ -198,7 +202,7 @@ To enable OIDC in production:
 ## Known Issues
 
 1. **OIDC Hostname Mismatch**: Keycloak returns `localhost` in issuer URL when accessed from Docker containers expecting `keycloak` hostname
-   - **Workaround**: Using mock authentication for development
+   - **Workaround**: Set `oidc.allow_insecure_issuer: true` for development
    - **Resolution**: Configure Keycloak frontend URL or use external proxy
 
 2. **Database Initialization**: Init scripts only run on first container creation
