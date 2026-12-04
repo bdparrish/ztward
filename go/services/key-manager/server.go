@@ -326,10 +326,22 @@ func storeAdminKeyInDB(db *sqlx.DB, keyID string, adminKey []byte) error {
 
 // createInitialKey initializes the first server key pair using the defined key type
 func (s *Server) createInitialKey(cfg *config.Config, defaultKeyType KeyType) {
-	logger.Debug("creating initial key with default key type: %s", defaultKeyType)
-
 	ctx := context.Background()
 	provider := KeyProviderType_KEY_PROVIDER_TYPE_SOFTWARE
+
+	// Runs on every startup: create a key only if no active one of the default
+	// type exists (issue #7). If the check fails, skip rather than mint a duplicate.
+	exists, err := s.hasActiveKeyOfType(ctx, provider, defaultKeyType)
+	if err != nil {
+		logger.Error("skipping initial key creation: cannot check existing keys: %v", err)
+		return
+	}
+	if exists {
+		logger.Info("active %s key already present; skipping initial key creation", defaultKeyType)
+		return
+	}
+
+	logger.Debug("creating initial key with default key type: %s", defaultKeyType)
 	rotationPolicy := RotationPolicy_ROTATION_POLICY_TIME_BASED
 	rotationInterval := int32(90)
 
@@ -347,6 +359,24 @@ func (s *Server) createInitialKey(cfg *config.Config, defaultKeyType KeyType) {
 	} else {
 		logger.Info("created key: initial")
 	}
+}
+
+// hasActiveKeyOfType reports whether the store holds an active key of the
+// given provider and type.
+func (s *Server) hasActiveKeyOfType(ctx context.Context, provider KeyProviderType, keyType KeyType) (bool, error) {
+	keys, err := s.keyStore.ListKeys(ctx, map[string]interface{}{
+		"provider_type": provider,
+		"status":        KeyStatus_KEY_STATUS_ACTIVE,
+	})
+	if err != nil {
+		return false, fmt.Errorf("failed to list keys: %w", err)
+	}
+	for _, k := range keys {
+		if k.KeyType == keyType {
+			return true, nil
+		}
+	}
+	return false, nil
 }
 
 // GetAuthService returns the authentication service
