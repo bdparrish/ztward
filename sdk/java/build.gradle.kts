@@ -22,7 +22,7 @@ val bcpkixFipsVersion = providers.gradleProperty("bcpkixFipsVersion").orElse("2.
 val bctlsFipsVersion = providers.gradleProperty("bctlsFipsVersion").orElse("2.1.22")
 
 group = "com.ztward"
-version = "0.1.0-SNAPSHOT"
+version = "0.3.0"
 
 dependencies {
     implementation("io.grpc:grpc-netty-shaded:1.65.0")
