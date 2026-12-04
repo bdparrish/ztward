@@ -82,6 +82,11 @@ oidc:
   allow_insecure_issuer: true
   client_id: ztward-key-manager
   client_secret: ztward-key-manager-secret  # Override via ZTWARD_OIDC_CLIENT_SECRET
+  # OIDC clients (token azp claim) allowed to call UnwrapDEK and RewrapClientDEK.
+  # Only the key-access service should be listed: it is the caller that has
+  # evaluated the access policy.
+  trusted_dek_clients:
+    - ztward-key-access
   redirect_url: http://localhost:8081/callback
   scopes:
     - openid

@@ -215,6 +215,34 @@ Only the PAP can run without OIDC, and only for local development with the
 explicit opt-in `oidc.mock_auth: true` (rejected when `service.environment` is
 `production`).
 
+### Who May Call What
+
+A valid token is not enough for sensitive operations:
+
+| Operation | Required caller |
+|-----------|-----------------|
+| key-manager `UnwrapDEK`, `RewrapClientDEK` | A token issued to a client in `oidc.trusted_dek_clients` (default `ztward-key-access`). Key-access obtains it with the client-credentials grant, so it needs `oidc.client_secret`. Envoy also blocks these two methods at the edge. |
+| key-manager `CreateKey`, `DeleteKey`, `RotateKey`, `ListClients` | `admin` realm role |
+| key-manager `GetKey`, `ListKeys` | `admin` realm role, or a trusted DEK client |
+| Other key-manager methods | Any verified token; client-key methods act only on the caller's own keys |
+| PAP REST API (`/api/v1/*`) | `admin` realm role |
+
+The `ztward-key-access` client must have the `ztward-key-manager-aud` scope so
+its service token carries the key-manager audience.
+
+Deployment notes:
+
+- A realm export is only applied on first import. On an existing Keycloak, add
+  the `ztward-key-manager-aud` scope to the `ztward-key-access` client by hand.
+- The client secrets in the bundled realm exports are public. A service refuses
+  to start with one of them when `service.environment` is `production`.
+- For a second factor on key-manager, set `server.tls.require_client_cert: true`
+  there and give key-access a client certificate with
+  `services.key_manager.tls.cert_file` and `key_file`. The certificate must
+  allow client authentication; the example dev certificate is server-only, and
+  Envoy needs its own client certificate to keep routing to key-manager.
+- gRPC reflection is registered only outside production.
+
 ## Security Considerations
 
 ### Production Deployment

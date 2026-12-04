@@ -47,6 +47,20 @@ func LoadClientConfig(addr, caFile string) (*tls.Config, error) {
 	return cfg, nil
 }
 
+// AddClientCertificate makes cfg present a client certificate, for servers
+// that set require_client_cert. It does nothing when no files are configured.
+func AddClientCertificate(cfg *tls.Config, certFile, keyFile string) error {
+	if certFile == "" && keyFile == "" {
+		return nil
+	}
+	cert, err := tls.LoadX509KeyPair(certFile, keyFile)
+	if err != nil {
+		return fmt.Errorf("failed to load TLS client key pair: %w", err)
+	}
+	cfg.Certificates = []tls.Certificate{cert}
+	return nil
+}
+
 // RequireTLSInFIPS enforces TLS when running in a FIPS build with FIPS mode enabled.
 func RequireTLSInFIPS(enabled bool, useTLS bool) error {
 	if !fipsbuild.Enabled {

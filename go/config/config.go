@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -144,6 +145,9 @@ type OIDCConfig struct {
 	// is disabled. Local development only: it must be set explicitly and is
 	// refused under a production label.
 	MockAuth bool `mapstructure:"mock_auth"`
+	// TrustedDEKClients are the OIDC client IDs (azp claim) that key-manager
+	// lets call UnwrapDEK and RewrapClientDEK: the key-access service.
+	TrustedDEKClients []string `mapstructure:"trusted_dek_clients"`
 }
 
 // ServicesConfig holds connection information for other services
@@ -388,6 +392,7 @@ func setDefaults(v *viper.Viper) {
 	// OIDC defaults
 	v.SetDefault("oidc.enabled", false)
 	v.SetDefault("oidc.mock_auth", false)
+	v.SetDefault("oidc.trusted_dek_clients", []string{"ztward-key-access"})
 	v.SetDefault("oidc.scopes", []string{"openid", "profile", "email"})
 
 	// Service discovery defaults
@@ -435,6 +440,13 @@ func setDefaults(v *viper.Viper) {
 	v.SetDefault("externalKeys.sources", []map[string]interface{}{})
 }
 
+// devClientSecrets are the client secrets shipped in keycloak/realm-export.json.
+var devClientSecrets = []string{
+	"ztward-key-access-secret",
+	"ztward-key-manager-secret",
+	"ztward-pap-secret",
+}
+
 // validateConfig validates the configuration
 func validateConfig(cfg *Config) error {
 	// Validate service name
@@ -446,6 +458,12 @@ func validateConfig(cfg *Config) error {
 	// for local development only and must never run under a production label.
 	if cfg.IsProduction() && cfg.OIDC.AllowInsecureIssuer {
 		return fmt.Errorf("oidc.allow_insecure_issuer must be false when service.environment is %q", cfg.Service.Environment)
+	}
+
+	// The secrets in the bundled realm export are public. The key-access one in
+	// particular is what lets a caller ask key-manager to unwrap DEKs.
+	if cfg.IsProduction() && slices.Contains(devClientSecrets, cfg.OIDC.ClientSecret) {
+		return fmt.Errorf("oidc.client_secret is a published development default; set a real secret when service.environment is %q", cfg.Service.Environment)
 	}
 
 	// mock_auth disables authentication entirely; it must never run in production.

@@ -127,6 +127,7 @@ func main() {
 		os.Exit(1)
 	}
 	unaryInterceptors = append(unaryInterceptors, keyManagerServer.GetAuthService().AuthInterceptor())
+	unaryInterceptors = append(unaryInterceptors, keyManager.AuthzInterceptor(cfg.OIDC.TrustedDEKClients))
 
 	grpcServerOpts := []grpc.ServerOption{
 		grpc.ChainUnaryInterceptor(unaryInterceptors...),
@@ -154,8 +155,11 @@ func main() {
 
 	keyManager.RegisterKeyManagerServiceServer(grpcServer, keyManagerServer)
 
-	// Register reflection service for easier debugging
-	reflection.Register(grpcServer)
+	// Reflection lists every service and method without authentication, so it
+	// is a development aid only.
+	if !cfg.IsProduction() {
+		reflection.Register(grpcServer)
+	}
 
 	// Start server in a goroutine
 	go func() {

@@ -184,7 +184,7 @@ keyAccess:
 
   config:
     port: 50053
-    oidcClientSecret: "ztward-key-manager-secret"
+    oidcClientSecret: "ztward-key-access-secret"
     oidc:
       allowInsecureIssuer: true
 

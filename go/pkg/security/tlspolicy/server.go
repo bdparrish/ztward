@@ -36,6 +36,9 @@ func LoadServerConfig(certFile, keyFile, caFile, clientCAFile string, requireCli
 			return nil, err
 		}
 		cfg.ClientCAs = caPool
+		// Set here, not in EnforceConfig, so mutual TLS is enforced in every
+		// build and not only under the fips tag.
+		cfg.ClientAuth = tls.RequireAndVerifyClientCert
 	}
 
 	if err := EnforceConfig(cfg, requireClientCert); err != nil {

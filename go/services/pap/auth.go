@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"slices"
 	"strings"
 
 	"github.com/coreos/go-oidc/v3/oidc"
@@ -37,6 +38,25 @@ type UserClaims struct {
 	PreferredUsername string   `json:"preferred_username"`
 	Name              string   `json:"name"`
 	Groups            []string `json:"groups"`
+	// RealmAccess carries Keycloak realm roles (realm_access.roles).
+	RealmAccess struct {
+		Roles []string `json:"roles"`
+	} `json:"realm_access"`
+}
+
+// requireAdmin rejects requests whose verified token lacks the admin realm
+// role. It must run after authMiddleware. The PAP edits the policies that
+// decide every access request, so the whole API is admin-only.
+func requireAdmin() gin.HandlerFunc {
+	return func(c *gin.Context) {
+		claims, _ := c.Get("user_claims")
+		userClaims, ok := claims.(*UserClaims)
+		if !ok || !slices.Contains(userClaims.RealmAccess.Roles, "admin") {
+			c.AbortWithStatusJSON(http.StatusForbidden, gin.H{"error": "admin role required"})
+			return
+		}
+		c.Next()
+	}
 }
 
 // NewAuthService creates a new OIDC authentication service

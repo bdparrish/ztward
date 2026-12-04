@@ -146,7 +146,8 @@ services:
     image: local/key-manager-server:latest
     container_name: ztward-key-manager
     ports:
-      - "50052:50052"
+      # Loopback only: key-manager is reached through key-access or Envoy.
+      - "127.0.0.1:50052:50052"
     environment:
       # Database password
       - ZTWARD_DATABASE_PASSWORD=ztward

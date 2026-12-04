@@ -6,6 +6,7 @@ import (
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
+	"crypto/tls"
 	"crypto/x509"
 	"crypto/x509/pkix"
 	"encoding/pem"
@@ -232,6 +233,9 @@ func TestLoadServerConfig_RequireClientCert(t *testing.T) {
 	if cfg.ClientCAs == nil {
 		t.Error("ClientCAs should be set when requireClientCert=true")
 	}
+	if cfg.ClientAuth != tls.RequireAndVerifyClientCert {
+		t.Fatalf("ClientAuth = %v, want RequireAndVerifyClientCert", cfg.ClientAuth)
+	}
 }
 
 // TestLoadCertPool_EmptyPath verifies error on empty path.
@@ -239,5 +243,20 @@ func TestLoadCertPool_EmptyPath(t *testing.T) {
 	_, err := loadCertPool("")
 	if err == nil {
 		t.Error("loadCertPool('') should fail")
+	}
+}
+
+func TestAddClientCertificate(t *testing.T) {
+	certFile, keyFile := writeSelfSignedCert(t)
+
+	cfg := &tls.Config{}
+	if err := AddClientCertificate(cfg, "", ""); err != nil || len(cfg.Certificates) != 0 {
+		t.Fatalf("no files: err=%v certs=%d, want no-op", err, len(cfg.Certificates))
+	}
+	if err := AddClientCertificate(cfg, certFile, keyFile); err != nil || len(cfg.Certificates) != 1 {
+		t.Fatalf("with files: err=%v certs=%d, want one certificate", err, len(cfg.Certificates))
+	}
+	if err := AddClientCertificate(&tls.Config{}, certFile, ""); err == nil {
+		t.Fatal("cert without key must be an error")
 	}
 }
