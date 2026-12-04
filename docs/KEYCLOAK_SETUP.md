@@ -236,11 +236,21 @@ Deployment notes:
   the `ztward-key-manager-aud` scope to the `ztward-key-access` client by hand.
 - The client secrets in the bundled realm exports are public. A service refuses
   to start with one of them when `service.environment` is `production`.
-- For a second factor on key-manager, set `server.tls.require_client_cert: true`
-  there and give key-access a client certificate with
-  `services.key_manager.tls.cert_file` and `key_file`. The certificate must
-  allow client authentication; the example dev certificate is server-only, and
-  Envoy needs its own client certificate to keep routing to key-manager.
+- Second factor for DEK calls: with `oidc.trusted_dek_client_cert: true` on
+  key-manager, a trusted client's token only counts when the connection also
+  presents a TLS client certificate signed by `server.tls.client_ca_file`.
+  Give key-access one with `services.key_manager.tls.cert_file` and
+  `key_file`. Other callers (SDKs, Envoy) need no certificate. The local dev
+  setup turns this on; certificates generated before this change are
+  server-only, so reissue the server certificate (the CA is kept):
+  `CERT_DIR=config/examples/certs ./scripts/generate_local_certs.sh && chmod 644 config/examples/certs/server.key`.
+  On Helm it is off until you set `keyManager.tls.secretName` (a TLS secret
+  with `tls.crt`, `tls.key`, `ca.crt`; the certificate needs the key-manager
+  service name as a DNS SAN) and `keyAccess.keyManagerClientTLS.secretName`
+  (client certificate from the same CA). key-manager then serves TLS, and
+  Envoy and key-access verify it. Any certificate from that CA passes the
+  check, so issue these from a CA used only for this pair, not a
+  cluster-wide one.
 - gRPC reflection is registered only outside production.
 
 ## Security Considerations

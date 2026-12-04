@@ -71,6 +71,9 @@ func ExtractAttributeKeyValue(attributeURI string) (string, string, error) {
 	// Look for "/value/" segment in the URI
 	valueSeparator := "/value/"
 	valueIndex := strings.LastIndex(attributeURI, valueSeparator)
+	if valueIndex < 0 {
+		return "", "", fmt.Errorf("attribute URI has no %q segment: %s", valueSeparator, attributeURI)
+	}
 
 	// Extract everything before "/value/"
 	key := attributeURI[:valueIndex]

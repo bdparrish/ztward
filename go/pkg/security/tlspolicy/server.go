@@ -48,6 +48,22 @@ func LoadServerConfig(certFile, keyFile, caFile, clientCAFile string, requireCli
 	return cfg, nil
 }
 
+// VerifyClientCertIfGiven makes the server verify a client certificate when
+// one is presented, without requiring one from every caller. A stricter
+// setting already on cfg is kept.
+func VerifyClientCertIfGiven(cfg *tls.Config, clientCAFile string) error {
+	if cfg.ClientAuth == tls.RequireAndVerifyClientCert {
+		return nil
+	}
+	caPool, err := loadCertPool(clientCAFile)
+	if err != nil {
+		return err
+	}
+	cfg.ClientCAs = caPool
+	cfg.ClientAuth = tls.VerifyClientCertIfGiven
+	return nil
+}
+
 func loadCertPool(path string) (*x509.CertPool, error) {
 	if path == "" {
 		return nil, fmt.Errorf("CA file path is required")

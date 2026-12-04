@@ -101,6 +101,14 @@ spec:
         - name: config
           mountPath: /etc/ztward
           readOnly: true
+        {{- if .Values.keyManager.tls.secretName }}
+        - name: km-ca
+          mountPath: /etc/ztward-km-ca
+          readOnly: true
+        - name: km-client
+          mountPath: /etc/ztward-km-client
+          readOnly: true
+        {{- end }}
         {{- if $caBundle.enabled }}
         - name: key-access-ca
           mountPath: {{ default "/etc/ssl/certs/ca-certificates.crt" $caBundle.mountPath | quote }}
@@ -111,6 +119,18 @@ spec:
       - name: config
         configMap:
           name: {{ include "ztward.fullname" . }}-key-access-config
+      {{- if .Values.keyManager.tls.secretName }}
+      {{- /* only the CA from key-manager's secret: its private key stays there */}}
+      - name: km-ca
+        secret:
+          secretName: {{ .Values.keyManager.tls.secretName }}
+          items:
+            - key: ca.crt
+              path: ca.crt
+      - name: km-client
+        secret:
+          secretName: {{ required "keyAccess.keyManagerClientTLS.secretName is required when keyManager.tls.secretName is set" .Values.keyAccess.keyManagerClientTLS.secretName }}
+      {{- end }}
       {{- if $caBundle.enabled }}
       - name: key-access-ca
         configMap:

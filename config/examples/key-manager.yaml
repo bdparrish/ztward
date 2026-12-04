@@ -87,6 +87,9 @@ oidc:
   # evaluated the access policy.
   trusted_dek_clients:
     - ztward-key-access
+  # Also require a TLS client certificate signed by server.tls.client_ca_file
+  # from those clients, so a leaked client secret alone cannot unwrap DEKs.
+  trusted_dek_client_cert: true
   redirect_url: http://localhost:8081/callback
   scopes:
     - openid

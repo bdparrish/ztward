@@ -126,6 +126,9 @@ envoy:
 keyAccess:
   config:
     environment: production
+    # Must match the ztward-key-access client secret in Keycloak. Services
+    # refuse to start in production with the published development secrets.
+    oidcClientSecret: "<key-access-secret>"
     oidc:
       skipClientIDCheck: true
   extraEnv:
@@ -141,6 +144,7 @@ keyAccess:
 keyManager:
   config:
     environment: production
+    oidcClientSecret: "<key-manager-secret>"
   persistence:
     enabled: false
   adminKey:

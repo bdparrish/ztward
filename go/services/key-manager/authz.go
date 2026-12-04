@@ -9,6 +9,8 @@ import (
 
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/credentials"
+	"google.golang.org/grpc/peer"
 	"google.golang.org/grpc/status"
 )
 
@@ -51,7 +53,10 @@ var methodCallers = map[string]caller{
 // AuthzInterceptor enforces methodCallers. It must be chained after the auth
 // interceptor, which puts the verified claims on the context. dekClients are
 // the OIDC client IDs (the token's azp claim) allowed to call the DEK methods.
-func AuthzInterceptor(dekClients []string) grpc.UnaryServerInterceptor {
+// With requireClientCert, such a token only counts when the connection also
+// presented a verified TLS client certificate, so a leaked client secret is
+// not enough on its own.
+func AuthzInterceptor(dekClients []string, requireClientCert bool) grpc.UnaryServerInterceptor {
 	prefix := "/" + KeyManagerService_ServiceDesc.ServiceName + "/"
 	return func(ctx context.Context, req interface{}, info *grpc.UnaryServerInfo, handler grpc.UnaryHandler) (interface{}, error) {
 		if !strings.HasPrefix(info.FullMethod, prefix) {
@@ -67,7 +72,8 @@ func AuthzInterceptor(dekClients []string) grpc.UnaryServerInterceptor {
 		}
 
 		// The empty check stops a blank list entry from trusting tokens with no azp.
-		isDEKService := claims.AuthorizedParty != "" && slices.Contains(dekClients, claims.AuthorizedParty)
+		isDEKService := claims.AuthorizedParty != "" && slices.Contains(dekClients, claims.AuthorizedParty) &&
+			(!requireClientCert || hasVerifiedClientCert(ctx))
 		allowed := true
 		switch need {
 		case callerAdmin:
@@ -83,4 +89,15 @@ func AuthzInterceptor(dekClients []string) grpc.UnaryServerInterceptor {
 		}
 		return handler(ctx, req)
 	}
+}
+
+// hasVerifiedClientCert reports whether the caller's TLS connection presented
+// a client certificate that chains to the server's client CA.
+func hasVerifiedClientCert(ctx context.Context) bool {
+	p, ok := peer.FromContext(ctx)
+	if !ok {
+		return false
+	}
+	tlsInfo, ok := p.AuthInfo.(credentials.TLSInfo)
+	return ok && len(tlsInfo.State.VerifiedChains) > 0
 }

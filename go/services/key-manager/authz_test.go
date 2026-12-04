@@ -2,12 +2,16 @@ package key_manager
 
 import (
 	"context"
+	"crypto/tls"
+	"crypto/x509"
 	"testing"
 
 	"github.com/bdparrish/ztward/go/pkg/auth"
 
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/credentials"
+	"google.golang.org/grpc/peer"
 	"google.golang.org/grpc/status"
 )
 
@@ -45,7 +49,7 @@ func TestAuthzInterceptor(t *testing.T) {
 		{"other services pass through", "/grpc.health.v1.Health/Check", nil, codes.OK},
 	}
 
-	interceptor := AuthzInterceptor([]string{"ztward-key-access", ""})
+	interceptor := AuthzInterceptor([]string{"ztward-key-access", ""}, false)
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			ctx := context.Background()
@@ -68,5 +72,42 @@ func TestAuthzCoversEveryMethod(t *testing.T) {
 		if _, ok := methodCallers[full]; !ok {
 			t.Errorf("no authorization rule for %s", full)
 		}
+	}
+}
+
+// With the certificate requirement on, the key-access token alone is not
+// enough: a stolen client secret must not be sufficient to unwrap DEKs.
+func TestAuthzInterceptor_DEKServiceNeedsClientCert(t *testing.T) {
+	kas := &auth.UserClaims{Sub: "svc", AuthorizedParty: "ztward-key-access"}
+	admin := &auth.UserClaims{Sub: "a1", Roles: []string{"admin"}, AuthorizedParty: "ztward-cli"}
+	withPeer := func(state tls.ConnectionState) context.Context {
+		return peer.NewContext(context.Background(), &peer.Peer{AuthInfo: credentials.TLSInfo{State: state}})
+	}
+	verified := tls.ConnectionState{VerifiedChains: [][]*x509.Certificate{{{}}}}
+
+	tests := []struct {
+		name   string
+		ctx    context.Context
+		method string
+		claims *auth.UserClaims
+		want   codes.Code
+	}{
+		{"token without certificate is denied", withPeer(tls.ConnectionState{}), KeyManagerService_UnwrapDEK_FullMethodName, kas, codes.PermissionDenied},
+		{"token over plaintext is denied", context.Background(), KeyManagerService_RewrapClientDEK_FullMethodName, kas, codes.PermissionDenied},
+		{"token with verified certificate is allowed", withPeer(verified), KeyManagerService_UnwrapDEK_FullMethodName, kas, codes.OK},
+		{"certificate without the service token is denied", withPeer(verified), KeyManagerService_UnwrapDEK_FullMethodName, admin, codes.PermissionDenied},
+		{"admin needs no certificate for admin methods", context.Background(), KeyManagerService_RotateKey_FullMethodName, admin, codes.OK},
+	}
+
+	interceptor := AuthzInterceptor([]string{"ztward-key-access"}, true)
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			ctx := context.WithValue(tt.ctx, "user_claims", tt.claims)
+			_, err := interceptor(ctx, nil, &grpc.UnaryServerInfo{FullMethod: tt.method},
+				func(context.Context, interface{}) (interface{}, error) { return nil, nil })
+			if got := status.Code(err); got != tt.want {
+				t.Fatalf("code = %v, want %v (err: %v)", got, tt.want, err)
+			}
+		})
 	}
 }

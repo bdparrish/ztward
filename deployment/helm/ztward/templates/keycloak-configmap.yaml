@@ -7,5 +7,11 @@ metadata:
     {{- include "ztward.keycloak.labels" . | nindent 4 }}
 data:
   realm-export.json: |
-    {{- .Files.Get "realm-export.json" | nindent 4 }}
+    {{- /* Keep the key-access client secret in the realm equal to the one key-access is given. */}}
+    {{- $kasOIDC := default (dict) .Values.keyAccess.config.oidc }}
+    {{- $kasSecret := default .Values.keyAccess.config.oidcClientSecret $kasOIDC.clientSecret }}
+    {{- if not (contains "\"secret\": \"ztward-key-access-secret\"" (.Files.Get "realm-export.json")) }}
+    {{- fail "realm-export.json no longer contains the ztward-key-access client secret placeholder; update keycloak-configmap.yaml" }}
+    {{- end }}
+    {{- .Files.Get "realm-export.json" | replace "\"secret\": \"ztward-key-access-secret\"" (printf "\"secret\": %s" ($kasSecret | quote)) | nindent 4 }}
 {{- end }}

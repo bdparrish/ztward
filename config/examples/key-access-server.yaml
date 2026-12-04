@@ -27,6 +27,9 @@ services:
     tls:
       enabled: true
       ca_file: /etc/ztward/certs/ca.crt
+      # Client certificate presented to key-manager (oidc.trusted_dek_client_cert)
+      cert_file: /etc/ztward/certs/server.crt
+      key_file: /etc/ztward/certs/server.key
   platform:
     address: platform:50051
     timeout: 30s

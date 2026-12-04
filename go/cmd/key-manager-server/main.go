@@ -127,7 +127,7 @@ func main() {
 		os.Exit(1)
 	}
 	unaryInterceptors = append(unaryInterceptors, keyManagerServer.GetAuthService().AuthInterceptor())
-	unaryInterceptors = append(unaryInterceptors, keyManager.AuthzInterceptor(cfg.OIDC.TrustedDEKClients))
+	unaryInterceptors = append(unaryInterceptors, keyManager.AuthzInterceptor(cfg.OIDC.TrustedDEKClients, cfg.OIDC.TrustedDEKClientCert))
 
 	grpcServerOpts := []grpc.ServerOption{
 		grpc.ChainUnaryInterceptor(unaryInterceptors...),
@@ -147,6 +147,12 @@ func main() {
 		if err != nil {
 			logger.Error("Failed to configure TLS: %v", err)
 			os.Exit(1)
+		}
+		if cfg.OIDC.TrustedDEKClientCert {
+			if err := tlspolicy.VerifyClientCertIfGiven(tlsConfig, cfg.Server.TLS.ClientCAFile); err != nil {
+				logger.Error("Failed to configure client certificate verification: %v", err)
+				os.Exit(1)
+			}
 		}
 		grpcServerOpts = append(grpcServerOpts, grpc.Creds(credentials.NewTLS(tlsConfig)))
 	}
