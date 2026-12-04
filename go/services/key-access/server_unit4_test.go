@@ -10,6 +10,7 @@ import (
 	"encoding/base64"
 	"fmt"
 	"net"
+	"strings"
 	"testing"
 	"time"
 
@@ -167,11 +168,10 @@ func TestUnit_getServicePublicKey_ParseFailure(t *testing.T) {
 }
 
 // ---------------------------------------------------------------------------
-// parsePublicKeyPEM — Kyber key type via full parsePublicKeyPEM function
+// parsePublicKeyPEM — Kyber is decrypt-only, so KAS refuses to wrap to it
 // ---------------------------------------------------------------------------
 
-func TestUnit_parsePublicKeyPEM_Kyber512(t *testing.T) {
-	// Kyber512 keys use raw binary marshaling, wrapped in a PEM block.
+func TestUnit_parsePublicKeyPEM_KyberRejected(t *testing.T) {
 	pub, _, err := kyber512.Scheme().GenerateKeyPair()
 	if err != nil {
 		t.Fatalf("GenerateKeyPair: %v", err)
@@ -180,19 +180,14 @@ func TestUnit_parsePublicKeyPEM_Kyber512(t *testing.T) {
 	if err != nil {
 		t.Fatalf("MarshalBinary: %v", err)
 	}
-
-	// Wrap in PEM so parsePublicKeyPEM can decode it.
 	pemStr := "-----BEGIN PUBLIC KEY-----\n" +
 		base64.StdEncoding.EncodeToString(pubBytes) + "\n" +
 		"-----END PUBLIC KEY-----\n"
 
 	srv := newTestServer()
-	key, err := srv.parsePublicKeyPEM(pemStr, keyManager.KeyType_KEY_TYPE_KYBER_512)
-	if err != nil {
-		t.Fatalf("parsePublicKeyPEM Kyber512: %v", err)
-	}
-	if key == nil {
-		t.Fatal("expected non-nil Kyber512 public key")
+	_, err = srv.parsePublicKeyPEM(pemStr, keyManager.KeyType_KEY_TYPE_KYBER_512)
+	if err == nil || !strings.Contains(err.Error(), "decrypt-only") {
+		t.Fatalf("parsePublicKeyPEM Kyber512 err = %v, want decrypt-only rejection", err)
 	}
 }
 

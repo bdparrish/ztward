@@ -17,7 +17,7 @@ This document describes the implementation of persistent, encrypted key storage 
 
 2. **Key Encryption** (`key_encryption.go`)
    - Encrypts/decrypts private key material using AES-256-GCM
-   - Handles serialization of different key types (RSA, ECC, Kyber)
+   - Handles serialization of different key types (RSA, ECC, ML-KEM, legacy Kyber)
    - Provides PEM conversion utilities
 
 3. **PostgreSQL Key Store** (`postgres_key_store.go`)
@@ -60,7 +60,8 @@ This document describes the implementation of persistent, encrypted key storage 
 2. **Private Keys (DEK)** - Asymmetric keys
    - RSA (2048, 3072, 4096-bit)
    - ECC (P-256, P-384, P-521)
-   - Post-Quantum Kyber (512, 768, 1024-bit)
+   - Post-Quantum FIPS 203 ML-KEM (768, 1024), stored as the 64-byte seed
+   - Legacy round-3 Kyber (512, 768, 1024): decrypt-only
    - Encrypted at rest using admin key
 
 3. **Public Keys**

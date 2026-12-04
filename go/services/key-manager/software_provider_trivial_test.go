@@ -13,15 +13,14 @@ func TestSoftwareKeyProvider_GetSupportedKeyTypes(t *testing.T) {
 	}
 
 	expected := map[KeyType]bool{
-		KeyType_KEY_TYPE_RSA_2048:   false,
-		KeyType_KEY_TYPE_RSA_3072:   false,
-		KeyType_KEY_TYPE_RSA_4096:   false,
-		KeyType_KEY_TYPE_ECC_P256:   false,
-		KeyType_KEY_TYPE_ECC_P384:   false,
-		KeyType_KEY_TYPE_ECC_P521:   false,
-		KeyType_KEY_TYPE_KYBER_512:  false,
-		KeyType_KEY_TYPE_KYBER_768:  false,
-		KeyType_KEY_TYPE_KYBER_1024: false,
+		KeyType_KEY_TYPE_RSA_2048:    false,
+		KeyType_KEY_TYPE_RSA_3072:    false,
+		KeyType_KEY_TYPE_RSA_4096:    false,
+		KeyType_KEY_TYPE_ECC_P256:    false,
+		KeyType_KEY_TYPE_ECC_P384:    false,
+		KeyType_KEY_TYPE_ECC_P521:    false,
+		KeyType_KEY_TYPE_ML_KEM_768:  false,
+		KeyType_KEY_TYPE_ML_KEM_1024: false,
 	}
 
 	for _, kt := range types {

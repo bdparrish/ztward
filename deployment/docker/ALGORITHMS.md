@@ -16,10 +16,12 @@ The `ENCRYPTION_ALGORITHM` environment variable accepts the following values fro
 - **P384** - NIST P-384 curve (balanced, ~192-bit security level)
 - **P521** - NIST P-521 curve (slower, ~256-bit security level)
 
-### Post-Quantum KEM (Kyber)
-- **KYBER512** - Kyber-512 (fast, ~128-bit quantum security)
-- **KYBER768** - Kyber-768 (balanced, ~192-bit quantum security, **recommended**)
-- **KYBER1024** - Kyber-1024 (slower, ~256-bit quantum security)
+### Post-Quantum KEM (FIPS 203 ML-KEM)
+- **MLKEM768** - ML-KEM-768 (NIST Category 3)
+- **MLKEM1024** - ML-KEM-1024 (NIST Category 5, **recommended**, required by CNSA 2.0)
+
+Round-3 `KYBER512`/`KYBER768`/`KYBER1024` are deprecated and decrypt-only. They are not
+interoperable with ML-KEM, and the Key Manager refuses to start with them.
 
 ## Configuration Methods
 
@@ -30,7 +32,7 @@ Set individual algorithms for each service:
 ```bash
 export PLATFORM_ENCRYPTION_ALGORITHM=RSA2048
 export KEY_MANAGER_ENCRYPTION_ALGORITHM=P256
-export KEY_ACCESS_ENCRYPTION_ALGORITHM=KYBER768
+export KEY_ACCESS_ENCRYPTION_ALGORITHM=MLKEM1024
 ```
 
 ### Method 2: .env File
@@ -74,10 +76,10 @@ export ECC_ALGORITHM=P521
 docker-compose -f docker-compose.yml -f docker-compose.ecc.yml up --build
 ```
 
-#### Test KYBER768 (Post-Quantum)
+#### Test MLKEM1024 (Post-Quantum)
 ```bash
 cd deployment
-export KYBER_ALGORITHM=KYBER768
+export KEM_ALGORITHM=MLKEM1024
 docker-compose -f docker-compose.yml -f docker-compose.kem.yml up --build
 ```
 
@@ -90,7 +92,7 @@ Create `deployment/test-algorithms.sh`:
 ```bash
 #!/bin/bash
 
-algorithms=("RSA2048" "RSA3072" "RSA4096" "P256" "P384" "P521" "KYBER512" "KYBER768" "KYBER1024")
+algorithms=("RSA2048" "RSA3072" "RSA4096" "P256" "P384" "P521" "MLKEM768" "MLKEM1024")
 
 for algo in "${algorithms[@]}"; do
   echo "====================================="
@@ -154,9 +156,9 @@ for curve in P256 P384 P521; do
   docker-compose down
 done
 
-# Kyber Family
-for level in KYBER512 KYBER768 KYBER1024; do
-  export KYBER_ALGORITHM=$level
+# ML-KEM Family
+for level in MLKEM768 MLKEM1024; do
+  export KEM_ALGORITHM=$level
   echo "Benchmarking $level..."
   docker-compose -f docker-compose.yml -f docker-compose.kem.yml up -d
   # Run your benchmark suite
@@ -175,15 +177,15 @@ done
 - **P384** or **P521** - High-security ECC deployments
 
 ### Production (Quantum-Resistant)
-- **KYBER768** - Balanced post-quantum security (NIST recommended)
-- **KYBER1024** - Maximum post-quantum security
+- **MLKEM768** - Balanced post-quantum security
+- **MLKEM1024** - Maximum post-quantum security (CNSA 2.0)
 
 ### Hybrid Approach
 For maximum security, consider using different algorithms per service:
 
 ```bash
 PLATFORM_ENCRYPTION_ALGORITHM=P384      # Fast ECC for frequent operations
-KEY_MANAGER_ENCRYPTION_ALGORITHM=KYBER768   # Quantum-resistant for key management
+KEY_MANAGER_ENCRYPTION_ALGORITHM=MLKEM1024   # Quantum-resistant for key management
 KEY_ACCESS_ENCRYPTION_ALGORITHM=RSA4096     # Strong classical for data encryption
 ```
 
@@ -205,7 +207,7 @@ docker-compose logs [service-name] | grep -i "unsupported"
 
 ### Performance Issues
 If you experience slow performance:
-- Switch to smaller key sizes (RSA2048, P256, KYBER512)
+- Switch to smaller key sizes (RSA2048, P256, MLKEM768)
 - Check if quantum resistance is required for your use case
 - Consider using ECC for better performance/security ratio
 
@@ -228,9 +230,9 @@ docker-compose -f docker-compose.yml -f docker-compose.ecc.yml up -d
 # Run tests
 docker-compose down
 
-# 3. Test with KYBER768 (Post-Quantum)
-echo "Testing KYBER768..."
-export KYBER_ALGORITHM=KYBER768
+# 3. Test with MLKEM1024 (Post-Quantum)
+echo "Testing MLKEM1024..."
+export KEM_ALGORITHM=MLKEM1024
 docker-compose -f docker-compose.yml -f docker-compose.kem.yml up -d
 # Run tests
 docker-compose down

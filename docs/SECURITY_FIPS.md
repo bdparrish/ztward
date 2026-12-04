@@ -67,8 +67,13 @@ security:
   RSA-OAEP with SHA-256, RSA-PSS with SHA-256, TLS 1.2/1.3 with approved ciphersuites.
 - ECC (P-256/P-384) is approved by FIPS, but current Ztward ECIES flows are
   not validated and are disabled in FIPS mode.
+- FIPS 203 ML-KEM-768/1024 (Go `crypto/mlkem`, inside the Go Cryptographic Module)
+  is allowed in FIPS mode for service and client keys. A DEK is wrapped as
+  `KEM ciphertext || AES-256-GCM(DEK)`. The GCM key is HKDF-SHA256(shared secret,
+  `"ztward/ml-kem/dek-wrap/v1"`), and the KEM ciphertext is bound as AAD.
+  ML-KEM-1024 is the CNSA 2.0 choice.
 - Blocked in all modes:
-  - Kyber KEM, RSA PKCS#1 v1.5 key transport, SHA-1 OAEP fallbacks, custom ECIES/ECC key wrapping.
+  - Round-3 Kyber KEM (decrypt-only for existing DEKs, outside FIPS builds), RSA PKCS#1 v1.5 key transport, SHA-1 OAEP fallbacks, custom ECIES/ECC key wrapping.
 - Add an SDK/service-level algorithm gate that rejects non-approved algorithms
   when `FIPS_MODE=1`.
 - In FIPS mode, SDKs do not attempt SHA-1 OAEP or PKCS#1 v1.5 fallback decryptions.
@@ -141,7 +146,8 @@ security:
 - `OPENSSL_CONF` and `OPENSSL_MODULES` are set unless the OpenSSL build reports
   FIPS mode by default.
 - TLS endpoints restricted to approved TLS 1.2/1.3 ciphersuites.
-- Non-approved algorithms (Kyber, PKCS#1 v1.5, SHA-1 OAEP) are blocked in FIPS mode.
+- Non-approved algorithms (round-3 Kyber, PKCS#1 v1.5, SHA-1 OAEP) are blocked in FIPS mode.
+  ML-KEM is allowed.
 
 ## Release Checklist (FIPS Builds)
 - Go:

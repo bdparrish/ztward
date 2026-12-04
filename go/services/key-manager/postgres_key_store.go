@@ -609,6 +609,10 @@ func parseKeyType(s string) KeyType {
 		return KeyType_KEY_TYPE_KYBER_768
 	case "Kyber1024":
 		return KeyType_KEY_TYPE_KYBER_1024
+	case "MLKEM768":
+		return KeyType_KEY_TYPE_ML_KEM_768
+	case "MLKEM1024":
+		return KeyType_KEY_TYPE_ML_KEM_1024
 	default:
 		return KeyType_KEY_TYPE_RSA_2048
 	}
@@ -634,6 +638,10 @@ func keyTypeToString(kt KeyType) string {
 		return "Kyber768"
 	case KeyType_KEY_TYPE_KYBER_1024:
 		return "Kyber1024"
+	case KeyType_KEY_TYPE_ML_KEM_768:
+		return "MLKEM768"
+	case KeyType_KEY_TYPE_ML_KEM_1024:
+		return "MLKEM1024"
 	default:
 		return "RSA2048"
 	}
@@ -708,7 +716,7 @@ func keyStatusToDBString(status KeyStatus) string {
 	}
 }
 
-// parsePublicKeyFromPEM is a placeholder - real implementation would parse PEM
+// parsePublicKeyFromPEM parses a stored public key PEM for the given key type.
 func parsePublicKeyFromPEM(pemData string, keyType KeyType) (any, error) {
 	if pemData == "" {
 		return nil, fmt.Errorf("public key PEM is empty")
@@ -717,6 +725,14 @@ func parsePublicKeyFromPEM(pemData string, keyType KeyType) (any, error) {
 	block, _ := pem.Decode([]byte(pemData))
 	if block == nil {
 		return nil, fmt.Errorf("failed to decode public key PEM")
+	}
+
+	// ML-KEM and Kyber public keys are raw encodings, not PKIX.
+	if pub, ok, err := ParseMLKEMPublicKey(block.Bytes, keyType); ok {
+		return pub, err
+	}
+	if pub, ok, err := parseKyberPublicKeyFromPEM(block.Bytes, keyType); ok {
+		return pub, err
 	}
 
 	parsed, err := x509.ParsePKIXPublicKey(block.Bytes)

@@ -72,9 +72,8 @@ func (s *SoftwareKeyProvider) GetSupportedKeyTypes() []KeyType {
 		KeyType_KEY_TYPE_ECC_P256,
 		KeyType_KEY_TYPE_ECC_P384,
 		KeyType_KEY_TYPE_ECC_P521,
-		KeyType_KEY_TYPE_KYBER_512,
-		KeyType_KEY_TYPE_KYBER_768,
-		KeyType_KEY_TYPE_KYBER_1024,
+		KeyType_KEY_TYPE_ML_KEM_768,
+		KeyType_KEY_TYPE_ML_KEM_1024,
 	}
 }
 
@@ -140,12 +139,14 @@ func (s *SoftwareKeyProvider) generateKeyPairInternal(ctx context.Context, keyTy
 	case KeyType_KEY_TYPE_KYBER_512,
 		KeyType_KEY_TYPE_KYBER_768,
 		KeyType_KEY_TYPE_KYBER_1024:
-		pub, priv, err := s.generateKyberKeyPair(keyType)
+		return nil, errKyberDecryptOnly
+
+	case KeyType_KEY_TYPE_ML_KEM_768,
+		KeyType_KEY_TYPE_ML_KEM_1024:
+		publicKey, privateKey, err = generateMLKEMKeyPair(keyType)
 		if err != nil {
 			return nil, err
 		}
-		publicKey = pub
-		privateKey = priv
 
 	default:
 		return nil, fmt.Errorf("unsupported key type: %v", keyType)
@@ -308,6 +309,9 @@ func (s *SoftwareKeyProvider) Decrypt(ctx context.Context, keyID string, ciphert
 	case *ecdsa.PrivateKey:
 		return decryptDEKWithECCPrivateKey(privateKey, ciphertext)
 	default:
+		if plaintext, ok, err := unwrapDEKWithMLKEM(privateKey, ciphertext); ok {
+			return plaintext, err
+		}
 		if plaintext, ok, err := s.decryptWithKyber(privateKey, ciphertext); ok {
 			return plaintext, err
 		}
@@ -332,7 +336,10 @@ func (s *SoftwareKeyProvider) Encrypt(ctx context.Context, keyID string, plainte
 	case *ecdsa.PublicKey:
 		return encryptDEKWithECCPublicKey(publicKey, plaintext)
 	default:
-		if ciphertext, ok, err := s.encryptWithKyber(publicKey, plaintext); ok {
+		if isKyberKeyType(keyPair.KeyType) {
+			return nil, errKyberDecryptOnly
+		}
+		if ciphertext, ok, err := WrapDEKWithMLKEM(publicKey, plaintext); ok {
 			return ciphertext, err
 		}
 		return nil, fmt.Errorf("unsupported public key type for encryption: %T", publicKey)
@@ -415,6 +422,9 @@ func (s *SoftwareKeyProvider) publicKeyToPEM(publicKey any) (string, error) {
 			return "", err
 		}
 	default:
+		if pemValue, _, ok := mlkemPublicKeyToPEM(publicKey); ok {
+			return pemValue, nil
+		}
 		if pemValue, ok, err := s.publicKeyToPEMForKyber(publicKey); ok {
 			return pemValue, err
 		}
@@ -427,32 +437,6 @@ func (s *SoftwareKeyProvider) publicKeyToPEM(publicKey any) (string, error) {
 	})
 
 	return string(publicKeyPEM), nil
-}
-
-// encryptDEKWithSharedSecret encrypts a DEK using a KEM shared secret
-func (s *SoftwareKeyProvider) encryptDEKWithSharedSecret(dek, sharedSecret, kemCiphertext []byte) ([]byte, error) {
-	if len(sharedSecret) < 32 {
-		return nil, fmt.Errorf("shared secret too short for AES-256 key derivation")
-	}
-
-	block, err := aes.NewCipher(sharedSecret[:32])
-	if err != nil {
-		return nil, fmt.Errorf("failed to create cipher: %w", err)
-	}
-
-	gcm, err := cipher.NewGCM(block)
-	if err != nil {
-		return nil, fmt.Errorf("failed to create GCM: %w", err)
-	}
-
-	nonce := make([]byte, gcm.NonceSize())
-	if _, err := rand.Read(nonce); err != nil {
-		return nil, fmt.Errorf("failed to generate nonce: %w", err)
-	}
-
-	encryptedDEK := gcm.Seal(nonce, nonce, dek, nil)
-
-	return append(kemCiphertext, encryptedDEK...), nil
 }
 
 // decryptDEKWithSharedSecret decrypts a DEK using a KEM shared secret

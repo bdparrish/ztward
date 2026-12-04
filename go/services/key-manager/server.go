@@ -138,8 +138,9 @@ func NewServer(encryptionAlgo encryption.Algorithm, cfg *config.Config) (*Server
 
 	defaultKeyType, err := AlgorithmToKeyType(encryptionAlgo)
 	if err != nil {
-		logger.Error("Failed to convert algorithm to key type: %v, using default RSA2048", err)
-		defaultKeyType = KeyType_KEY_TYPE_RSA_2048
+		// ponytail: fail closed. Falling back to RSA would silently downgrade a PQ config.
+		_ = rotationManager.Stop()
+		return nil, fmt.Errorf("invalid default key algorithm: %w", err)
 	}
 
 	if cfg.KeyManager.SeedSampleData {

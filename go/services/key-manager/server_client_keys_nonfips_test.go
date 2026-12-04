@@ -10,7 +10,6 @@ import (
 	"crypto/x509"
 	"encoding/pem"
 	"fmt"
-	"strings"
 	"testing"
 
 	"github.com/bdparrish/ztward/go/pkg/auth"
@@ -143,8 +142,8 @@ func TestRegisterClientKey_KeyTypeMismatch(t *testing.T) {
 	}
 }
 
-// TestRegisterClientKey_FIPSRejectsECC covers the FIPS enforcement branch.
-func TestRegisterClientKey_FIPSRejectsNonApprovedKeyType(t *testing.T) {
+// TestRegisterClientKey_RejectsKyber: Kyber is decrypt-only, so new client keys are refused.
+func TestRegisterClientKey_RejectsKyber(t *testing.T) {
 	srv := newTestKeyManagerServerWithFIPS(t, encryption.RSA2048, true)
 	edPub, _, _ := ed25519.GenerateKey(rand.Reader)
 	der, _ := x509.MarshalPKIXPublicKey(edPub)
@@ -158,8 +157,8 @@ func TestRegisterClientKey_FIPSRejectsNonApprovedKeyType(t *testing.T) {
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
-	if resp.Success || !strings.Contains(resp.ErrorMessage, "not allowed in FIPS mode") {
-		t.Fatalf("expected FIPS rejection, got success=%v %q", resp.Success, resp.ErrorMessage)
+	if resp.Success || resp.ErrorMessage != errKyberDecryptOnly.Error() {
+		t.Fatalf("expected Kyber rejection, got success=%v %q", resp.Success, resp.ErrorMessage)
 	}
 }
 

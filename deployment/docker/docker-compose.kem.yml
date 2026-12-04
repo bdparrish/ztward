@@ -1,5 +1,5 @@
 # Docker Compose configuration for testing Post-Quantum KEM algorithms
-# Supports KYBER512, KYBER768, and KYBER1024
+# Supports FIPS 203 MLKEM768 and MLKEM1024 (default, CNSA 2.0)
 services:
   platform:
     extends:
@@ -7,7 +7,7 @@ services:
       service: platform
     environment:
       - PORT=50051
-      - ENCRYPTION_ALGORITHM=${KYBER_ALGORITHM:-KYBER768}
+      - ZTWARD_ENCRYPTION_ALGORITHM=${KEM_ALGORITHM:-MLKEM1024}
 
   key-manager:
     extends:
@@ -15,7 +15,7 @@ services:
       service: key-manager
     environment:
       - PORT=50052
-      - ENCRYPTION_ALGORITHM=${KYBER_ALGORITHM:-KYBER768}
+      - ZTWARD_ENCRYPTION_ALGORITHM=${KEM_ALGORITHM:-MLKEM1024}
       - KEY_ROTATION_ENABLED=false
 
   key-access:
@@ -25,4 +25,4 @@ services:
     environment:
       - PORT=50053
       - KEY_MANAGER_ADDR=key-manager:50052
-      - ENCRYPTION_ALGORITHM=${KYBER_ALGORITHM:-KYBER768}
+      - ZTWARD_ENCRYPTION_ALGORITHM=${KEM_ALGORITHM:-MLKEM1024}

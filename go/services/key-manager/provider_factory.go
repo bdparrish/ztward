@@ -211,12 +211,12 @@ func AlgorithmToKeyType(algo encryption.Algorithm) (KeyType, error) {
 		return KeyType_KEY_TYPE_ECC_P384, nil
 	case encryption.ECC_P521:
 		return KeyType_KEY_TYPE_ECC_P521, nil
-	case encryption.KYBER512:
-		return KeyType_KEY_TYPE_KYBER_512, nil
-	case encryption.KYBER768:
-		return KeyType_KEY_TYPE_KYBER_768, nil
-	case encryption.KYBER1024:
-		return KeyType_KEY_TYPE_KYBER_1024, nil
+	case encryption.MLKEM768:
+		return KeyType_KEY_TYPE_ML_KEM_768, nil
+	case encryption.MLKEM1024:
+		return KeyType_KEY_TYPE_ML_KEM_1024, nil
+	case encryption.KYBER512, encryption.KYBER768, encryption.KYBER1024:
+		return KeyType_KEY_TYPE_UNSPECIFIED, fmt.Errorf("algorithm %s: %w", algo, errKyberDecryptOnly)
 	default:
 		return KeyType_KEY_TYPE_UNSPECIFIED, fmt.Errorf("unsupported algorithm: %s", algo)
 	}

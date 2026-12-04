@@ -5,6 +5,7 @@ import (
 	"crypto"
 	"crypto/ecdsa"
 	"crypto/elliptic"
+	"crypto/mlkem"
 	"crypto/rand"
 	"crypto/rsa"
 	"crypto/sha256"
@@ -146,7 +147,10 @@ func (d *DEKUnwrappingService) UnwrapDEK(ctx context.Context, req *UnwrapDEKRequ
 		return d.createDeniedResponse(req, reason), nil
 	}
 
-	subjectPublicKey, err := x509.ParsePKIXPublicKey(block.Bytes)
+	subjectPublicKey, isMLKEM, err := ParseMLKEMPublicKey(block.Bytes, subjectKey.KeyType)
+	if !isMLKEM {
+		subjectPublicKey, err = x509.ParsePKIXPublicKey(block.Bytes)
+	}
 	if err != nil {
 		reason := fmt.Sprintf("Failed to parse subject public key: %v", err)
 		d.logDEKAccess(ctx, req, false, reason, nil)
@@ -237,6 +241,12 @@ func (d *DEKUnwrappingService) encryptDEKForSubject(subjectKey *Key, subjectPubl
 		return encryptedDEK, fmt.Sprintf("subject-%s-ecc", subject), nil
 
 	default:
+		if encryptedDEK, ok, err := WrapDEKWithMLKEM(pubKey, dekBytes); ok {
+			if err != nil {
+				return nil, "", fmt.Errorf("ML-KEM encryption failed: %w", err)
+			}
+			return encryptedDEK, fmt.Sprintf("subject-%s-mlkem", subject), nil
+		}
 		return nil, "", fmt.Errorf("unsupported public key type for subject %s %v", subject, pubKey)
 	}
 }
@@ -358,6 +368,9 @@ func publicKeyToPEM(publicKey crypto.PublicKey) (string, KeyType, error) {
 		return string(pemBlock), keyType, nil
 
 	default:
+		if pemValue, keyType, ok := mlkemPublicKeyToPEM(publicKey); ok {
+			return pemValue, keyType, nil
+		}
 		if pemValue, keyType, ok, err := publicKeyToPEMIfKyber(publicKey); ok {
 			return pemValue, keyType, err
 		}
@@ -439,10 +452,10 @@ func (l *DefaultAuditLogger) LogSecurityEvent(ctx context.Context, event Securit
 }
 
 // isFIPSApprovedSubjectKey mirrors isFIPSClientKeyTypeAllowed for a parsed key:
-// RSA, or ECC on P-256/P-384/P-521.
+// RSA, ML-KEM, or ECC on P-256/P-384/P-521.
 func isFIPSApprovedSubjectKey(pub any) bool {
 	switch k := pub.(type) {
-	case *rsa.PublicKey:
+	case *rsa.PublicKey, *mlkem.EncapsulationKey768, *mlkem.EncapsulationKey1024:
 		return true
 	case *ecdsa.PublicKey:
 		return k.Curve == elliptic.P256() || k.Curve == elliptic.P384() || k.Curve == elliptic.P521()

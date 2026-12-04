@@ -60,13 +60,13 @@ export ECC_ALGORITHM=P384
 docker-compose -f docker-compose.yml -f docker-compose.ecc.yml up --build
 ```
 
-#### Post-Quantum KEM (KYBER512, KYBER768, KYBER1024)
+#### Post-Quantum KEM (FIPS 203 ML-KEM: MLKEM1024, MLKEM768)
 ```bash
-# Default: KYBER768
+# Default: MLKEM1024 (CNSA 2.0)
 docker-compose -f docker-compose.yml -f docker-compose.kem.yml up --build
 
-# Test KYBER1024
-export KYBER_ALGORITHM=KYBER1024
+# Test MLKEM768
+export KEM_ALGORITHM=MLKEM768
 docker-compose -f docker-compose.yml -f docker-compose.kem.yml up --build
 ```
 
@@ -89,7 +89,7 @@ cp .env.example .env
 **Valid algorithm values:**
 - **RSA:** `RSA2048`, `RSA3072`, `RSA4096`
 - **ECC:** `P256`, `P384`, `P521`
-- **Post-Quantum:** `KYBER512`, `KYBER768`, `KYBER1024`
+- **Post-Quantum:** `MLKEM1024` (recommended, CNSA 2.0), `MLKEM768`. Round-3 `KYBER*` is deprecated and decrypt-only; the Key Manager won't start with it.
 
 See [ALGORITHMS.md](ALGORITHMS.md) for detailed information about each algorithm.
 

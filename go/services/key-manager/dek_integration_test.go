@@ -287,9 +287,8 @@ func TestDEKWorkflowScaffolding(t *testing.T) {
 		encryption.ECC_P256,
 		encryption.ECC_P384,
 		encryption.ECC_P521,
-		encryption.KYBER512,
-		encryption.KYBER768,
-		encryption.KYBER1024,
+		encryption.MLKEM768,
+		encryption.MLKEM1024,
 	}
 
 	for _, alg := range algorithms {

@@ -189,6 +189,10 @@ func inferKeyTypeFromPEM(pemData string) (KeyType, error) {
 		return KeyType_KEY_TYPE_UNSPECIFIED, errors.New("failed to decode public key PEM")
 	}
 
+	if kt, ok := mlkemKeyTypeFromPEMLabel(block.Type); ok {
+		return kt, nil
+	}
+
 	pub, err := x509.ParsePKIXPublicKey(block.Bytes)
 	if err != nil {
 		return KeyType_KEY_TYPE_UNSPECIFIED, fmt.Errorf("failed to parse public key: %w", err)
@@ -237,6 +241,10 @@ func (s *Server) validateCreateKeyRequest(req *CreateKeyRequest) error {
 		return fmt.Errorf("provider type is required")
 	}
 
+	if isKyberKeyType(req.KeyType) {
+		return errKyberDecryptOnly
+	}
+
 	if s.fipsEnabled && !isFIPSKeyTypeAllowed(req.KeyType) {
 		return fmt.Errorf("key type %s is not allowed in FIPS mode", req.KeyType)
 	}
@@ -248,7 +256,9 @@ func isFIPSKeyTypeAllowed(keyType KeyType) bool {
 	switch keyType {
 	case KeyType_KEY_TYPE_RSA_2048,
 		KeyType_KEY_TYPE_RSA_3072,
-		KeyType_KEY_TYPE_RSA_4096:
+		KeyType_KEY_TYPE_RSA_4096,
+		KeyType_KEY_TYPE_ML_KEM_768, // crypto/mlkem is in the Go Cryptographic Module
+		KeyType_KEY_TYPE_ML_KEM_1024:
 		return true
 	default:
 		return false

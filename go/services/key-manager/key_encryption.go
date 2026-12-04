@@ -142,6 +142,10 @@ func serializePrivateKey(privateKey any, keyType KeyType) ([]byte, error) {
 		return x509.MarshalPKCS8PrivateKey(ecKey)
 	}
 
+	if isMLKEMKeyType(keyType) {
+		return serializeMLKEMPrivateKey(privateKey)
+	}
+
 	if isKyberKeyType(keyType) {
 		if keyBytes, ok, err := serializeKyberPrivateKey(privateKey, keyType); ok {
 			return keyBytes, err
@@ -176,6 +180,10 @@ func deserializePrivateKey(keyBytes []byte, keyType KeyType) (any, error) {
 			return nil, fmt.Errorf("expected *ecdsa.PrivateKey, got %T", key)
 		}
 		return ecKey, nil
+	}
+
+	if isMLKEMKeyType(keyType) {
+		return deserializeMLKEMPrivateKey(keyBytes, keyType)
 	}
 
 	if isKyberKeyType(keyType) {
@@ -274,6 +282,10 @@ func ConvertPrivateKeyToPEM(privateKey any, keyType KeyType) (string, error) {
 			Bytes: keyBytes,
 		}
 		return string(pem.EncodeToMemory(block)), nil
+	}
+
+	if isMLKEMKeyType(keyType) {
+		return convertMLKEMPrivateKeyToPEM(privateKey, keyType)
 	}
 
 	if isKyberKeyType(keyType) {

@@ -49,9 +49,13 @@ enum KeyType {
   KEY_TYPE_ECC_P256 = 4;
   KEY_TYPE_ECC_P384 = 5;
   KEY_TYPE_ECC_P521 = 6;
-  KEY_TYPE_KYBER_512 = 7;
-  KEY_TYPE_KYBER_768 = 8;
-  KEY_TYPE_KYBER_1024 = 9;
+  // Round-3 Kyber (pre-standard, CIRCL). Decrypt-only: new keys are rejected.
+  KEY_TYPE_KYBER_512 = 7 [deprecated = true];
+  KEY_TYPE_KYBER_768 = 8 [deprecated = true];
+  KEY_TYPE_KYBER_1024 = 9 [deprecated = true];
+  // FIPS 203 ML-KEM. ML-KEM-1024 is the CNSA 2.0 choice.
+  KEY_TYPE_ML_KEM_768 = 10;
+  KEY_TYPE_ML_KEM_1024 = 11;
 }
 
 // Key Status

@@ -39,6 +39,8 @@ export const KeyType = /*@__PURE__*/ proto3.makeEnum(
     {no: 7, name: "KEY_TYPE_KYBER_512", localName: "KYBER_512"},
     {no: 8, name: "KEY_TYPE_KYBER_768", localName: "KYBER_768"},
     {no: 9, name: "KEY_TYPE_KYBER_1024", localName: "KYBER_1024"},
+    {no: 10, name: "KEY_TYPE_ML_KEM_768", localName: "ML_KEM_768"},
+    {no: 11, name: "KEY_TYPE_ML_KEM_1024", localName: "ML_KEM_1024"},
   ],
 );
 

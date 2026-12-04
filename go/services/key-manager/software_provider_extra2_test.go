@@ -4,6 +4,7 @@ package key_manager
 
 import (
 	"context"
+	"errors"
 	"testing"
 )
 
@@ -233,67 +234,43 @@ func TestDecryptDEKWithSharedSecret_BadCiphertext(t *testing.T) {
 // GenerateKeyPair – Kyber variants (covered indirectly via Kyber files)
 // ---------------------------------------------------------------------------
 
-// TestSoftwareKeyProvider_GenerateKeyPair_Kyber512 exercises Kyber-512 branch.
-func TestSoftwareKeyProvider_GenerateKeyPair_Kyber512(t *testing.T) {
-	ctx := context.Background()
-	provider := NewSoftwareKeyProvider(nil)
-	keyPair, err := provider.GenerateKeyPair(ctx, KeyType_KEY_TYPE_KYBER_512, "kyber512-key", nil)
-	if err != nil {
-		t.Fatalf("GenerateKeyPair Kyber-512 error = %v", err)
-	}
-	if keyPair == nil {
-		t.Fatal("expected non-nil key pair")
+// TestSoftwareKeyProvider_GenerateKeyPair_Kyber512Rejected: Kyber is decrypt-only.
+func TestSoftwareKeyProvider_GenerateKeyPair_Kyber512Rejected(t *testing.T) {
+	_, err := NewSoftwareKeyProvider(nil).GenerateKeyPair(context.Background(), KeyType_KEY_TYPE_KYBER_512, "kyber512-key", nil)
+	if !errors.Is(err, errKyberDecryptOnly) {
+		t.Fatalf("GenerateKeyPair Kyber err = %v, want errKyberDecryptOnly", err)
 	}
 }
 
-// TestSoftwareKeyProvider_GenerateKeyPair_Kyber768 exercises Kyber-768 branch.
-func TestSoftwareKeyProvider_GenerateKeyPair_Kyber768(t *testing.T) {
-	ctx := context.Background()
-	provider := NewSoftwareKeyProvider(nil)
-	keyPair, err := provider.GenerateKeyPair(ctx, KeyType_KEY_TYPE_KYBER_768, "kyber768-key", nil)
-	if err != nil {
-		t.Fatalf("GenerateKeyPair Kyber-768 error = %v", err)
-	}
-	if keyPair == nil {
-		t.Fatal("expected non-nil key pair")
+// TestSoftwareKeyProvider_GenerateKeyPair_Kyber768Rejected: Kyber is decrypt-only.
+func TestSoftwareKeyProvider_GenerateKeyPair_Kyber768Rejected(t *testing.T) {
+	_, err := NewSoftwareKeyProvider(nil).GenerateKeyPair(context.Background(), KeyType_KEY_TYPE_KYBER_768, "kyber768-key", nil)
+	if !errors.Is(err, errKyberDecryptOnly) {
+		t.Fatalf("GenerateKeyPair Kyber err = %v, want errKyberDecryptOnly", err)
 	}
 }
 
-// TestSoftwareKeyProvider_GenerateKeyPair_Kyber1024 exercises Kyber-1024 branch.
-func TestSoftwareKeyProvider_GenerateKeyPair_Kyber1024(t *testing.T) {
-	ctx := context.Background()
-	provider := NewSoftwareKeyProvider(nil)
-	keyPair, err := provider.GenerateKeyPair(ctx, KeyType_KEY_TYPE_KYBER_1024, "kyber1024-key", nil)
-	if err != nil {
-		t.Fatalf("GenerateKeyPair Kyber-1024 error = %v", err)
-	}
-	if keyPair == nil {
-		t.Fatal("expected non-nil key pair")
+// TestSoftwareKeyProvider_GenerateKeyPair_Kyber1024Rejected: Kyber is decrypt-only.
+func TestSoftwareKeyProvider_GenerateKeyPair_Kyber1024Rejected(t *testing.T) {
+	_, err := NewSoftwareKeyProvider(nil).GenerateKeyPair(context.Background(), KeyType_KEY_TYPE_KYBER_1024, "kyber1024-key", nil)
+	if !errors.Is(err, errKyberDecryptOnly) {
+		t.Fatalf("GenerateKeyPair Kyber err = %v, want errKyberDecryptOnly", err)
 	}
 }
 
-// TestSoftwareKeyProvider_Encrypt_Kyber verifies Kyber key encryption path.
-func TestSoftwareKeyProvider_Encrypt_Kyber(t *testing.T) {
+// TestSoftwareKeyProvider_Encrypt_KyberRejected: no new data is wrapped to Kyber keys.
+func TestSoftwareKeyProvider_Encrypt_KyberRejected(t *testing.T) {
 	ctx := context.Background()
 	keyStore := NewInMemoryKeyStore()
 	provider := NewSoftwareKeyProvider(nil)
 	provider.SetKeyStore(keyStore)
 
-	keyPair, err := provider.GenerateKeyPair(ctx, KeyType_KEY_TYPE_KYBER_512, "kyber-enc-key", nil)
-	if err != nil {
-		t.Fatalf("GenerateKeyPair Kyber-512 error = %v", err)
-	}
+	keyPair := legacyKyberKeyPair(t, provider, KeyType_KEY_TYPE_KYBER_512, "kyber-enc-key")
 	if err := keyStore.StoreKeyPair(ctx, keyPair); err != nil {
 		t.Fatalf("StoreKeyPair: %v", err)
 	}
-
-	plaintext := []byte("kyber-secret-data")
-	ciphertext, err := provider.Encrypt(ctx, "kyber-enc-key", plaintext)
-	if err != nil {
-		t.Fatalf("Encrypt with Kyber key error = %v", err)
-	}
-	if len(ciphertext) == 0 {
-		t.Error("expected non-empty ciphertext")
+	if _, err := provider.Encrypt(ctx, "kyber-enc-key", []byte("data")); !errors.Is(err, errKyberDecryptOnly) {
+		t.Fatalf("Encrypt with Kyber key err = %v, want errKyberDecryptOnly", err)
 	}
 }
 
@@ -304,16 +281,14 @@ func TestSoftwareKeyProvider_Decrypt_Kyber(t *testing.T) {
 	provider := NewSoftwareKeyProvider(nil)
 	provider.SetKeyStore(keyStore)
 
-	keyPair, err := provider.GenerateKeyPair(ctx, KeyType_KEY_TYPE_KYBER_512, "kyber-dec-key", nil)
-	if err != nil {
-		t.Fatalf("GenerateKeyPair Kyber-512 error = %v", err)
-	}
+	keyPair := legacyKyberKeyPair(t, provider, KeyType_KEY_TYPE_KYBER_512, "kyber-dec-key")
+	var err error
 	if err := keyStore.StoreKeyPair(ctx, keyPair); err != nil {
 		t.Fatalf("StoreKeyPair: %v", err)
 	}
 
 	plaintext := []byte("kyber-roundtrip-data")
-	ciphertext, err := provider.Encrypt(ctx, "kyber-dec-key", plaintext)
+	ciphertext, _, err := provider.encryptWithKyber(keyPair.PublicKey, plaintext)
 	if err != nil {
 		t.Fatalf("Encrypt with Kyber key error = %v", err)
 	}

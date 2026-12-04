@@ -80,19 +80,36 @@ export declare enum KeyType {
   ECC_P521 = 6,
 
   /**
-   * @generated from enum value: KEY_TYPE_KYBER_512 = 7;
+   * Round-3 Kyber (pre-standard, CIRCL). Decrypt-only: new keys are rejected.
+   *
+   * @generated from enum value: KEY_TYPE_KYBER_512 = 7 [deprecated = true];
+   * @deprecated
    */
   KYBER_512 = 7,
 
   /**
-   * @generated from enum value: KEY_TYPE_KYBER_768 = 8;
+   * @generated from enum value: KEY_TYPE_KYBER_768 = 8 [deprecated = true];
+   * @deprecated
    */
   KYBER_768 = 8,
 
   /**
-   * @generated from enum value: KEY_TYPE_KYBER_1024 = 9;
+   * @generated from enum value: KEY_TYPE_KYBER_1024 = 9 [deprecated = true];
+   * @deprecated
    */
   KYBER_1024 = 9,
+
+  /**
+   * FIPS 203 ML-KEM. ML-KEM-1024 is the CNSA 2.0 choice.
+   *
+   * @generated from enum value: KEY_TYPE_ML_KEM_768 = 10;
+   */
+  ML_KEM_768 = 10,
+
+  /**
+   * @generated from enum value: KEY_TYPE_ML_KEM_1024 = 11;
+   */
+  ML_KEM_1024 = 11,
 }
 
 /**

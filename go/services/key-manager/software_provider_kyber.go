@@ -3,66 +3,12 @@
 package key_manager
 
 import (
-	"crypto/rand"
 	"fmt"
 
 	"github.com/cloudflare/circl/kem/kyber/kyber1024"
 	"github.com/cloudflare/circl/kem/kyber/kyber512"
 	"github.com/cloudflare/circl/kem/kyber/kyber768"
 )
-
-func (s *SoftwareKeyProvider) generateKyberKeyPair(keyType KeyType) (any, any, error) {
-	switch keyType {
-	case KeyType_KEY_TYPE_KYBER_512:
-		pub, priv, err := kyber512.GenerateKeyPair(rand.Reader)
-		if err != nil {
-			return nil, nil, fmt.Errorf("failed to generate KYBER-512 key: %w", err)
-		}
-		return pub, priv, nil
-	case KeyType_KEY_TYPE_KYBER_768:
-		pub, priv, err := kyber768.GenerateKeyPair(rand.Reader)
-		if err != nil {
-			return nil, nil, fmt.Errorf("failed to generate KYBER-768 key: %w", err)
-		}
-		return pub, priv, nil
-	case KeyType_KEY_TYPE_KYBER_1024:
-		pub, priv, err := kyber1024.GenerateKeyPair(rand.Reader)
-		if err != nil {
-			return nil, nil, fmt.Errorf("failed to generate KYBER-1024 key: %w", err)
-		}
-		return pub, priv, nil
-	default:
-		return nil, nil, fmt.Errorf("unsupported Kyber key type: %v", keyType)
-	}
-}
-
-func (s *SoftwareKeyProvider) encryptWithKyber(publicKey any, plaintext []byte) ([]byte, bool, error) {
-	switch key := publicKey.(type) {
-	case *kyber512.PublicKey:
-		ciphertext, sharedSecret, err := kyber512.Scheme().Encapsulate(key)
-		if err != nil {
-			return nil, true, fmt.Errorf("KYBER-512 encapsulation failed: %w", err)
-		}
-		encrypted, err := s.encryptDEKWithSharedSecret(plaintext, sharedSecret, ciphertext)
-		return encrypted, true, err
-	case *kyber768.PublicKey:
-		ciphertext, sharedSecret, err := kyber768.Scheme().Encapsulate(key)
-		if err != nil {
-			return nil, true, fmt.Errorf("KYBER-768 encapsulation failed: %w", err)
-		}
-		encrypted, err := s.encryptDEKWithSharedSecret(plaintext, sharedSecret, ciphertext)
-		return encrypted, true, err
-	case *kyber1024.PublicKey:
-		ciphertext, sharedSecret, err := kyber1024.Scheme().Encapsulate(key)
-		if err != nil {
-			return nil, true, fmt.Errorf("KYBER-1024 encapsulation failed: %w", err)
-		}
-		encrypted, err := s.encryptDEKWithSharedSecret(plaintext, sharedSecret, ciphertext)
-		return encrypted, true, err
-	default:
-		return nil, false, nil
-	}
-}
 
 func (s *SoftwareKeyProvider) decryptWithKyber(privateKey any, ciphertext []byte) ([]byte, bool, error) {
 	switch key := privateKey.(type) {

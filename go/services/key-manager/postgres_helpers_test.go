@@ -292,7 +292,7 @@ func TestParsePublicKeyFromPEM_WrongKeyType_ECCExpected(t *testing.T) {
 }
 
 func TestParsePublicKeyFromPEM_DefaultKeyType(t *testing.T) {
-	// For an unknown/Kyber key type, parsed key is returned as-is
+	// For an unknown key type, the parsed PKIX key is returned as-is
 	privateKey, err := rsa.GenerateKey(rand.Reader, 2048)
 	require.NoError(t, err)
 
@@ -304,8 +304,7 @@ func TestParsePublicKeyFromPEM_DefaultKeyType(t *testing.T) {
 		Bytes: pubKeyBytes,
 	}))
 
-	// Using Kyber512 key type which falls to default return
-	result, err := parsePublicKeyFromPEM(pemData, KeyType_KEY_TYPE_KYBER_512)
+	result, err := parsePublicKeyFromPEM(pemData, KeyType_KEY_TYPE_UNSPECIFIED)
 	require.NoError(t, err)
 	assert.NotNil(t, result)
 }
