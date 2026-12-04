@@ -120,3 +120,14 @@ func (s *SoftwareKeyProvider) encryptDEKWithSharedSecret(dek, sharedSecret, kemC
 
 	return append(kemCiphertext, encryptedDEK...), nil
 }
+
+// Regression: legacy Kyber keys stored in Postgres must load so their DEKs decrypt.
+func TestParsePublicKeyFromPEM_LegacyKyber(t *testing.T) {
+	s := NewSoftwareKeyProvider(nil)
+	for _, kt := range []KeyType{KeyType_KEY_TYPE_KYBER_512, KeyType_KEY_TYPE_KYBER_768, KeyType_KEY_TYPE_KYBER_1024} {
+		kp := legacyKyberKeyPair(t, s, kt, "k")
+		if _, err := parsePublicKeyFromPEM(kp.PublicKeyPEM, kt); err != nil {
+			t.Fatalf("parsePublicKeyFromPEM(%v): %v", kt, err)
+		}
+	}
+}

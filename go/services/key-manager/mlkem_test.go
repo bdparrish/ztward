@@ -244,3 +244,22 @@ func TestUnwrapDEK_FIPSDeliversDEKToMLKEMClientKey(t *testing.T) {
 		t.Fatalf("client could not recover the DEK: %v", err)
 	}
 }
+
+// Regression: PostgresKeyStore.GetKeyPair parses stored public keys with
+// parsePublicKeyFromPEM, which used to accept only PKIX (found by the Docker smoke test).
+func TestParsePublicKeyFromPEM_MLKEM(t *testing.T) {
+	for _, kt := range []KeyType{KeyType_KEY_TYPE_ML_KEM_768, KeyType_KEY_TYPE_ML_KEM_1024} {
+		pub, _, err := generateMLKEMKeyPair(kt)
+		if err != nil {
+			t.Fatal(err)
+		}
+		pemValue, _, _ := mlkemPublicKeyToPEM(pub)
+		got, err := parsePublicKeyFromPEM(pemValue, kt)
+		if err != nil {
+			t.Fatalf("parsePublicKeyFromPEM(%v): %v", kt, err)
+		}
+		if _, ok, err := WrapDEKWithMLKEM(got, []byte("dek")); !ok || err != nil {
+			t.Fatalf("parsed %v key is not usable: ok=%v err=%v", kt, ok, err)
+		}
+	}
+}
