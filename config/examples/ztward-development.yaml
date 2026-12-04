@@ -43,6 +43,10 @@ encryption:
 
 oidc:
   enabled: false
+  # With OIDC off, only the PAP can start, and only with this explicit opt-in:
+  # it then accepts every request. The gRPC services (platform, key-manager,
+  # key-access) always require OIDC and refuse to start without it.
+  mock_auth: true
   # Uncomment and configure for OIDC authentication
   # issuer_url: http://localhost:8080/realms/ztward
   # client_id: ztward-platform

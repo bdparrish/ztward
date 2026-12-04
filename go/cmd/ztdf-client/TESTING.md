@@ -20,30 +20,6 @@ go build -o ztdf-client ./cmd/ztdf-client
 
 ## Test Scenarios
 
-### Scenario 1: Basic Flow with Mock Authentication
-
-If you're using the mock authentication in the Key Access Server:
-
-```bash
-# Create a ZTDF file using mock token
-./ztdf-client wrap \
-  --keycloak-url "https://mock-issuer.example.com" \
-  --text "This is my secret message" \
-  --output "test.ztdf" \
-  --resource "test-resource" \
-  --kas-addr "localhost:8081" \
-  --username "user123" \
-  --password "dummy"
-
-# Decrypt the ZTDF file
-./ztdf-client unwrap test.ztdf \
-  --keycloak-url "https://mock-issuer.example.com" \
-  --resource "test-resource" \
-  --kas-addr "localhost:8081" \
-  --username "user123" \
-  --password "dummy"
-```
-
 ### Scenario 2: Full Flow with Real Keycloak
 
 ```bash
@@ -377,7 +353,7 @@ chmod +x test-ztdf.sh
 
 ## Notes
 
-- The client uses mock authentication by default if the Key Access Server can't connect to a real Keycloak instance
+- The services require a real Keycloak token: there is no mock authentication, and they refuse to start if Keycloak is unreachable
 - Token files are saved in `~/.ztdf/token.json` by default
 - ZTDF files are standard ZIP archives containing `manifest.json` and `0.payload`
 - The implementation follows the OpenTDF 4.0.0 specification

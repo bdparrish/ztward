@@ -117,6 +117,8 @@ services:
     networks:
       - ztward-network
     depends_on:
+      keycloak:
+        condition: service_healthy
       postgres:
         condition: service_healthy
       redis:

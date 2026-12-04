@@ -201,17 +201,19 @@ OIDC_CLIENT_ID=ztward-key-access
 OIDC_CLIENT_SECRET=ztward-key-access-secret  # Optional for public clients
 ```
 
-### Fallback to Mock Auth
+### No Mock Fallback
 
-If Keycloak is not available, the key-access service automatically falls back to mock authentication for development:
+The gRPC services (platform, key-manager, key-access) authenticate every call
+against Keycloak and fail closed:
 
-```
-Warning: Failed to create OIDC auth service: <error>. Using mock auth.
-```
+- A token that cannot be verified is rejected with `Unauthenticated`. There are
+  no mock tokens such as `user-token` or `admin-token`.
+- A service refuses to start if `oidc.enabled` is false, the OIDC settings are
+  incomplete, or Keycloak cannot be reached at startup.
 
-In mock mode, you can use simple bearer tokens like:
-- `Bearer user-token` → authenticated as `user123`
-- `Bearer admin-token` → authenticated as `admin456`
+Only the PAP can run without OIDC, and only for local development with the
+explicit opt-in `oidc.mock_auth: true` (rejected when `service.environment` is
+`production`).
 
 ## Security Considerations
 

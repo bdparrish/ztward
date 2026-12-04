@@ -17,6 +17,7 @@ import (
 	"github.com/bdparrish/ztward/go/logging"
 	"github.com/bdparrish/ztward/go/middleware"
 	"github.com/bdparrish/ztward/go/observability"
+	"github.com/bdparrish/ztward/go/pkg/auth"
 	"github.com/bdparrish/ztward/go/pkg/repository/postgres"
 	"github.com/bdparrish/ztward/go/pkg/security/tlspolicy"
 	"github.com/bdparrish/ztward/go/services/platform"
@@ -154,10 +155,18 @@ func main() {
 	rateLimiter := middleware.NewRateLimiter(cfg)
 	rateLimiter.PrintRateLimitInfo(ServiceName)
 
-	// Create gRPC server with observability + rate limiting interceptors
+	// Authentication is mandatory: the PDP must not answer anonymous callers.
+	authService, err := auth.NewRequiredAuthService(&cfg.OIDC)
+	if err != nil {
+		logger.Error("Failed to initialize OIDC authentication; refusing to start: %v", err)
+		os.Exit(1)
+	}
+
+	// Create gRPC server with observability, rate limiting and auth interceptors
 	unaryInterceptors := []grpc.UnaryServerInterceptor{
 		licenseEnforcer.UnaryServerInterceptor(),
 		rateLimiter.UnaryServerInterceptor(),
+		authService.AuthInterceptor(),
 	}
 	streamInterceptors := []grpc.StreamServerInterceptor{
 		licenseEnforcer.StreamServerInterceptor(),

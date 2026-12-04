@@ -70,7 +70,9 @@
         "profile",
         "ztward-user-profile",
         "classification",
-        "email"
+        "email",
+        "ztward-key-access-aud",
+        "ztward-key-manager-aud"
       ],
       "optionalClientScopes": [],
       "access": {
@@ -651,7 +653,9 @@
         "ztward-user-profile",
         "roles",
         "profile",
-        "email"
+        "email",
+        "ztward-key-access-aud",
+        "ztward-key-manager-aud"
       ],
       "optionalClientScopes": [
         "address",
@@ -817,7 +821,9 @@
         "roles",
         "profile",
         "ztward-user-profile",
-        "email"
+        "email",
+        "ztward-key-access-aud",
+        "ztward-key-manager-aud"
       ],
       "optionalClientScopes": [
         "address",

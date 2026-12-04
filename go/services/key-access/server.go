@@ -112,7 +112,7 @@ func NewServer(keyManagerAddr string, cfg *config.Config) (*Server, error) {
 	// Create auth service from the provided auth config
 	authService, err := createAuthServiceFromConfig(&cfg.OIDC)
 	if err != nil {
-		logger.Info("Warning: Failed to create OIDC auth service: %v. Using mock auth.", err)
+		logger.Error("Failed to create OIDC auth service: %v", err)
 		return nil, err
 	}
 

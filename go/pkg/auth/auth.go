@@ -158,6 +158,19 @@ func NewAuthService(config *config.OIDCConfig) (*AuthService, error) {
 	}, nil
 }
 
+// NewRequiredAuthService creates an auth service for a server that must
+// authenticate every call. Unlike NewAuthService it rejects a disabled or
+// incomplete OIDC configuration, so the caller cannot start unauthenticated.
+func NewRequiredAuthService(cfg *config.OIDCConfig) (*AuthService, error) {
+	if cfg == nil || !cfg.Enabled {
+		return nil, fmt.Errorf("OIDC authentication is required (set oidc.enabled: true)")
+	}
+	if cfg.IssuerURL == "" || cfg.ClientID == "" {
+		return nil, fmt.Errorf("OIDC configuration incomplete: issuer_url and client_id are required")
+	}
+	return NewAuthService(cfg)
+}
+
 // ValidateToken validates an OIDC ID token and extracts user claims
 func (a *AuthService) ValidateToken(ctx context.Context, tokenString string) (*UserClaims, error) {
 	// Use insecure issuer context for token verification to handle Docker hostname mismatch
@@ -257,27 +270,16 @@ func (a *AuthService) AuthInterceptor() grpc.UnaryServerInterceptor {
 			return nil, err
 		}
 
-		// Validate token and extract claims
-		var claims *UserClaims
-		if a.verifier != nil {
-			// Try real OIDC validation first
-			claims, err = a.ValidateToken(ctx, tokenString)
-			if err != nil {
-				// Fallback to mock validation for development (e.g., different client IDs)
-				log.Printf("OIDC validation failed for %s: %v, trying mock validation", info.FullMethod, err)
-				claims, err = a.MockValidateToken(ctx, tokenString)
-				if err != nil {
-					log.Printf("Mock token validation failed for %s: %v", info.FullMethod, err)
-					return nil, status.Error(codes.Unauthenticated, "invalid token")
-				}
-			}
-		} else {
-			// Use mock validation for development/testing
-			claims, err = a.MockValidateToken(ctx, tokenString)
-			if err != nil {
-				log.Printf("Mock token validation failed for %s: %v", info.FullMethod, err)
-				return nil, status.Error(codes.Unauthenticated, "invalid token")
-			}
+		// Validate token and extract claims. There is deliberately no fallback:
+		// a token that cannot be verified against the OIDC provider is rejected.
+		if a.verifier == nil {
+			log.Printf("Authentication failed for %s: no OIDC verifier configured", info.FullMethod)
+			return nil, status.Error(codes.Unauthenticated, "authentication is not configured")
+		}
+		claims, err := a.ValidateToken(ctx, tokenString)
+		if err != nil {
+			log.Printf("Authentication failed for %s: %v", info.FullMethod, err)
+			return nil, status.Error(codes.Unauthenticated, "invalid token")
 		}
 
 		// Add user claims to context
@@ -314,114 +316,6 @@ func isPublicMethod(method string) bool {
 		}
 	}
 	return false
-}
-
-// MockValidateToken validates a mock token for testing
-func (a *AuthService) MockValidateToken(ctx context.Context, tokenString string) (*UserClaims, error) {
-	// Parse mock JWT token (for development/testing)
-	token, _, err := new(jwt.Parser).ParseUnverified(tokenString, jwt.MapClaims{})
-	if err != nil {
-		// If not a JWT, create mock claims from the token string
-		return a.createMockClaims(tokenString), nil
-	}
-
-	if claims, ok := token.Claims.(jwt.MapClaims); ok {
-		return &UserClaims{
-			Sub:               getStringClaim(claims, "sub"),
-			Email:             getStringClaim(claims, "email"),
-			EmailVerified:     getBoolClaim(claims, "email_verified"),
-			PreferredUsername: getStringClaim(claims, "preferred_username"),
-			Name:              getStringClaim(claims, "name"),
-			GivenName:         getStringClaim(claims, "given_name"),
-			FamilyName:        getStringClaim(claims, "family_name"),
-			Roles:             mergeRoles(getStringArrayClaim(claims, "roles"), getRealmRoles(claims)),
-			Groups:            getStringArrayClaim(claims, "groups"),
-			Scope:             getStringClaim(claims, "scope"),
-			ClientID:          getStringClaim(claims, "client_id"),
-			AuthorizedParty:   getStringClaim(claims, "azp"),
-		}, nil
-	}
-
-	return a.createMockClaims(tokenString), nil
-}
-
-func (a *AuthService) createMockClaims(tokenString string) *UserClaims {
-	// Create mock claims based on token string
-	switch tokenString {
-	case "admin-token":
-		return &UserClaims{
-			Sub:               "admin456",
-			Email:             "admin@example.com",
-			EmailVerified:     true,
-			PreferredUsername: "admin",
-			Name:              "Admin User",
-			Roles:             []string{"admin", "user"},
-			Groups:            []string{"administrators"},
-			Scope:             "openid profile email",
-			ClientID:          "admin-client",
-			AuthorizedParty:   "admin-client",
-		}
-	case "user-token":
-		return &UserClaims{
-			Sub:               "user123",
-			Email:             "user@example.com",
-			EmailVerified:     true,
-			PreferredUsername: "user123",
-			Name:              "Regular User",
-			Roles:             []string{"user"},
-			Groups:            []string{"engineering"},
-			Scope:             "openid profile email",
-			ClientID:          "user-client",
-			AuthorizedParty:   "user-client",
-		}
-	default:
-		return &UserClaims{
-			Sub:               tokenString, // Use token as user ID for testing
-			Email:             fmt.Sprintf("%s@example.com", tokenString),
-			EmailVerified:     true,
-			PreferredUsername: tokenString,
-			Name:              fmt.Sprintf("User %s", tokenString),
-			Roles:             []string{"user"},
-			Groups:            []string{"default"},
-			Scope:             "openid profile email",
-			ClientID:          tokenString,
-			AuthorizedParty:   tokenString,
-		}
-	}
-}
-
-// Helper functions for claim extraction
-func getStringClaim(claims jwt.MapClaims, key string) string {
-	if val, ok := claims[key]; ok {
-		if str, ok := val.(string); ok {
-			return str
-		}
-	}
-	return ""
-}
-
-func getBoolClaim(claims jwt.MapClaims, key string) bool {
-	if val, ok := claims[key]; ok {
-		if b, ok := val.(bool); ok {
-			return b
-		}
-	}
-	return false
-}
-
-func getStringArrayClaim(claims jwt.MapClaims, key string) []string {
-	if val, ok := claims[key]; ok {
-		if arr, ok := val.([]interface{}); ok {
-			result := make([]string, len(arr))
-			for i, item := range arr {
-				if str, ok := item.(string); ok {
-					result[i] = str
-				}
-			}
-			return result
-		}
-	}
-	return []string{}
 }
 
 // getRealmRoles extracts Keycloak realm roles from the nested

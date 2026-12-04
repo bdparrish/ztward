@@ -52,6 +52,15 @@ data:
         db: 0
         prefix: "ztward:policy:"
 
+    {{- /* The PDP authenticates every call; it accepts the same tokens as Key Access, its caller. */}}
+    {{- $oidc := default (dict) .Values.keyAccess.config.oidc }}
+    oidc:
+      enabled: true
+      issuer_url: {{ default (include "ztward.keycloak.issuerURL" .) $oidc.issuerURL | quote }}
+      client_id: {{ default "ztward-key-access" $oidc.clientID | quote }}
+      allow_insecure_issuer: {{ default false $oidc.allowInsecureIssuer }}
+      skip_client_id_check: {{ default false $oidc.skipClientIDCheck }}
+
     logging:
       level: info
       format: json
