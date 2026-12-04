@@ -171,7 +171,7 @@
       "enabled": true,
       "alwaysDisplayInConsole": false,
       "clientAuthenticatorType": "client-secret",
-      "secret": "**********",
+      "secret": "ztward-key-access-secret",
       "redirectUris": [
         "http://127.0.0.1:*",
         "http://localhost:*"
@@ -295,7 +295,8 @@
         "ztward-user-profile",
         "roles",
         "profile",
-        "email"
+        "email",
+        "ztward-key-manager-aud"
       ],
       "optionalClientScopes": [
         "address",

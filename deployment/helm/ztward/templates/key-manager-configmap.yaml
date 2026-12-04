@@ -76,6 +76,8 @@ data:
       enabled: true
       issuer_url: {{ include "ztward.keycloak.issuerURL" . | quote }}
       client_id: ztward-key-manager
+      trusted_dek_clients:
+        - {{ default "ztward-key-access" .Values.keyAccess.config.oidc.clientID | quote }}
       client_secret: {{ .Values.keyManager.config.oidcClientSecret }}
       scopes:
         - openid

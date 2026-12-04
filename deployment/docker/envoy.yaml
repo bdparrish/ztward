@@ -34,6 +34,12 @@ static_resources:
                   timeout: 0s
                   max_stream_duration:
                     grpc_timeout_header_max: 0s
+              # DEK operations are service-to-service only (key-access -> key-manager).
+              - match:
+                  safe_regex:
+                    regex: "/key_manager\\.KeyManagerService/(UnwrapDEK|RewrapClientDEK)"
+                direct_response:
+                  status: 403
               - match:
                   prefix: "/key_manager.KeyManagerService"
                 route:

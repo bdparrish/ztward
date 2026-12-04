@@ -357,7 +357,7 @@ keyAccess:
     port: 50053
     environment: development
     serviceKeyCacheTTLSeconds: 15
-    oidcClientSecret: "ztward-key-manager-secret"  # CHANGE IN PRODUCTION (legacy)
+    oidcClientSecret: "ztward-key-access-secret"  # CHANGE IN PRODUCTION: key-access uses it to authenticate to key-manager
     oidc:
       issuerURL: ""          # Override to point at external Keycloak (defaults to in-cluster)
       clientID: ""           # Defaults to ztward-key-access

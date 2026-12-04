@@ -158,7 +158,7 @@ main() {
         test_pap_endpoint "$TOKEN" "/api/v1/policies/${POLICY_ID}" "DELETE"
     fi
 
-    echo -e "\n${YELLOW}Step 5: Testing with regular user (user123)${NC}"
+    echo -e "\n${YELLOW}Step 5: Testing with regular user (user123) - expect 403, the PAP API is admin-only${NC}"
     USER_TOKEN=$(get_token "user123" "password123")
 
     if [ -n "$USER_TOKEN" ]; then

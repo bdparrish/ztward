@@ -18,7 +18,9 @@ import (
 	"github.com/bdparrish/ztward/go/pkg/auth"
 	"github.com/bdparrish/ztward/go/pkg/extractors"
 	"math/big"
+	"net/http"
 	"os"
+	"strings"
 	"sync"
 	"time"
 
@@ -28,6 +30,8 @@ import (
 
 	"go.opentelemetry.io/contrib/instrumentation/google.golang.org/grpc/otelgrpc"
 	"go.opentelemetry.io/otel/attribute"
+	"golang.org/x/oauth2"
+	"golang.org/x/oauth2/clientcredentials"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials"
 	"google.golang.org/grpc/credentials/insecure"
@@ -55,6 +59,26 @@ type Server struct {
 	serviceKeyCache  *serviceKeyCache
 	rewrapClientDEK  func(ctx context.Context, req *keyManager.RewrapClientDEKRequest) (*keyManager.RewrapClientDEKResponse, error)
 	fipsEnabled      bool
+	// serviceToken returns this service's own access token. Key-manager only
+	// performs DEK operations for the key-access service identity.
+	serviceToken func() (string, error)
+}
+
+// asService returns a context whose outgoing token is this service's own
+// instead of the forwarded user token. Without a token source the context is
+// returned unchanged and key-manager rejects the call.
+func (s *Server) asService(ctx context.Context) (context.Context, error) {
+	if s.serviceToken == nil {
+		return ctx, nil
+	}
+	token, err := s.serviceToken()
+	if err != nil {
+		return nil, fmt.Errorf("failed to obtain service token: %w", err)
+	}
+	md, _ := metadata.FromOutgoingContext(ctx)
+	md = md.Copy()
+	md.Set("authorization", "Bearer "+token)
+	return metadata.NewOutgoingContext(ctx, md), nil
 }
 
 // SubjectKeyStore manages public keys for subjects
@@ -95,6 +119,10 @@ func NewServer(keyManagerAddr string, cfg *config.Config) (*Server, error) {
 	keyManagerCreds, err := dialServiceCredentials(&cfg.Services.KeyManager)
 	if err != nil {
 		return nil, err
+	}
+
+	if cfg.OIDC.ClientSecret == "" {
+		return nil, fmt.Errorf("oidc.client_secret is required: key-access authenticates to key-manager as a service")
 	}
 
 	// Connect to key manager service
@@ -152,7 +180,25 @@ func NewServer(keyManagerAddr string, cfg *config.Config) (*Server, error) {
 		serviceKeyCache:  newServiceKeyCache(cacheTTL),
 		fipsEnabled:      cfg.Security.FIPS.Enabled,
 	}
+	serviceTokens := (&clientcredentials.Config{
+		ClientID:     cfg.OIDC.ClientID,
+		ClientSecret: cfg.OIDC.ClientSecret,
+		TokenURL:     strings.TrimSuffix(cfg.OIDC.IssuerURL, "/") + "/protocol/openid-connect/token",
+	}).TokenSource(context.WithValue(context.Background(), oauth2.HTTPClient,
+		// Bounded so a stalled Keycloak cannot hang every wrap and unwrap.
+		&http.Client{Timeout: 10 * time.Second})) // the source caches and refreshes the token
+	server.serviceToken = func() (string, error) {
+		token, err := serviceTokens.Token()
+		if err != nil {
+			return "", err
+		}
+		return token.AccessToken, nil
+	}
 	server.rewrapClientDEK = func(ctx context.Context, req *keyManager.RewrapClientDEKRequest) (*keyManager.RewrapClientDEKResponse, error) {
+		ctx, err := server.asService(ctx)
+		if err != nil {
+			return nil, err
+		}
 		return server.keyManagerClient.RewrapClientDEK(ctx, req)
 	}
 
@@ -181,6 +227,9 @@ func dialServiceCredentials(endpoint *config.ServiceEndpoint) (credentials.Trans
 	if endpoint != nil && endpoint.TLS.Enabled {
 		tlsConfig, err := tlspolicy.LoadClientConfig(endpoint.Address, endpoint.TLS.CAFile)
 		if err != nil {
+			return nil, err
+		}
+		if err := tlspolicy.AddClientCertificate(tlsConfig, endpoint.TLS.CertFile, endpoint.TLS.KeyFile); err != nil {
 			return nil, err
 		}
 		return credentials.NewTLS(tlsConfig), nil
@@ -438,7 +487,12 @@ func (s *Server) UnwrapDEK(ctx context.Context, req *UnwrapDEKRequest) (resp *Un
 
 	// Step 4: Unwrap the DEK using the key manager's private key, then re-encrypt for the subject
 	// The key manager has access to the private key needed to decrypt the wrapped DEK
-	unwrapResp, err := s.keyManagerClient.UnwrapDEK(ctx, &keyManager.UnwrapDEKRequest{
+	serviceCtx, err := s.asService(ctx)
+	if err != nil {
+		logger.Error("UnwrapDEK: %v", err)
+		return s.createUnwrapDeniedResponse(req, "Failed to unwrap DEK: service credentials unavailable"), nil
+	}
+	unwrapResp, err := s.keyManagerClient.UnwrapDEK(serviceCtx, &keyManager.UnwrapDEKRequest{
 		Subject:      subject,
 		Resource:     req.Resource,
 		EncryptedDek: req.WrappedDek,
@@ -566,7 +620,12 @@ func (s *Server) lookupLatestClientKeyID(ctx context.Context, subject string) (s
 }
 
 func (s *Server) getCurrentActiveKeyID(ctx context.Context) (string, error) {
-	// List keys and find an active one
+	// List keys and find an active one. Service key metadata is not readable
+	// with a user token, so this goes out as the key-access service.
+	ctx, err := s.asService(ctx)
+	if err != nil {
+		return "", err
+	}
 	listResp, err := s.keyManagerClient.ListKeys(ctx, &keyManager.ListKeysRequest{
 		PageSize: 1,
 	})
@@ -674,6 +733,10 @@ func (s *Server) getServicePublicKey(ctx context.Context, keyID string) (crypto.
 		return pub, nil
 	}
 
+	ctx, err := s.asService(ctx)
+	if err != nil {
+		return nil, err
+	}
 	getKeyResp, err := s.keyManagerClient.GetKey(ctx, &keyManager.GetKeyRequest{
 		KeyId:            keyID,
 		IncludePublicKey: true,

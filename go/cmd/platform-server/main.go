@@ -198,8 +198,11 @@ func main() {
 	// Register the platform service
 	platform.RegisterPlatformServiceServer(grpcServer, platformServer)
 
-	// Register reflection service on gRPC server for easier debugging
-	reflection.Register(grpcServer)
+	// Reflection lists every service and method without authentication, so it
+	// is a development aid only.
+	if !cfg.IsProduction() {
+		reflection.Register(grpcServer)
+	}
 
 	// Start server in a goroutine
 	go func() {

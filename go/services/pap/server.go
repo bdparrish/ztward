@@ -106,7 +106,7 @@ func (s *Server) setupRoutes(config config.CORSConfig) {
 		if s.authService.IsMock() {
 			v1.Use(s.mockAuthMiddleware())
 		} else {
-			v1.Use(s.authMiddleware())
+			v1.Use(s.authMiddleware(), requireAdmin())
 		}
 
 		// Policy routes

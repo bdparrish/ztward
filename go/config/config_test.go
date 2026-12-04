@@ -1345,3 +1345,18 @@ func TestValidate_MockAuthRejectedInProduction(t *testing.T) {
 		t.Errorf("validateConfig() = %v, want an oidc.mock_auth error", err)
 	}
 }
+
+func TestValidate_DevClientSecretRejectedInProduction(t *testing.T) {
+	cfg := &Config{
+		Service: ServiceConfig{Name: "key-access", Environment: "production"},
+		Server:  ServerConfig{Port: 8080},
+		OIDC:    OIDCConfig{ClientSecret: "ztward-key-access-secret"},
+	}
+	if err := validateConfig(cfg); err == nil || !strings.Contains(err.Error(), "oidc.client_secret") {
+		t.Errorf("validateConfig() = %v, want an oidc.client_secret error", err)
+	}
+	cfg.Service.Environment = "development"
+	if err := validateConfig(cfg); err != nil && strings.Contains(err.Error(), "oidc.client_secret") {
+		t.Errorf("dev secret must be accepted outside production, got %v", err)
+	}
+}

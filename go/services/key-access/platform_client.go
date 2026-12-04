@@ -36,6 +36,9 @@ func NewGRPCPlatformClient(platformAddr string, cfg *config.ServiceEndpoint) (*G
 		if err != nil {
 			return nil, err
 		}
+		if err := tlspolicy.AddClientCertificate(tlsConfig, cfg.TLS.CertFile, cfg.TLS.KeyFile); err != nil {
+			return nil, err
+		}
 		creds = credentials.NewTLS(tlsConfig)
 	} else {
 		creds = insecure.NewCredentials()

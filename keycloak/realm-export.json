@@ -353,7 +353,8 @@
         "ztward-user-profile",
         "roles",
         "profile",
-        "email"
+        "email",
+        "ztward-key-manager-aud"
       ],
       "optionalClientScopes": [
         "address",
