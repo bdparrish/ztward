@@ -16,7 +16,8 @@
 #   KEY_MANAGER_ADDR         gRPC address for the key manager service (default localhost:50052)
 #   KEY_ACCESS_ADDR          gRPC address for the key access service (default localhost:50053)
 #   KEY_ACCESS_TOKEN         Keycloak access token for the platform and key access clients
-#                            (default: read from ~/.ztdf/token.json; the services accept no mock tokens)
+#                            (default: read from ~/.ztdf/token.json; the services accept no mock tokens).
+#                            The key-manager GetKey probes need a token with the admin role.
 #   KEY_ACCESS_CLIENT_KEY_ID Optional client key ID to reuse (falls back to metadata file)
 #   KEY_ACCESS_CLIENT_KEY_FILE Path to RSA private key PEM (default load-testing/k6/client-keys/private_key.pem)
 #

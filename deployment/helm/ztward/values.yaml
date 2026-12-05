@@ -266,6 +266,14 @@ platform:
 keyManager:
   enabled: true
 
+  # Serve TLS and require a client certificate (second factor on top of the
+  # client secret) for the DEK calls key-access makes. secretName is a
+  # kubernetes.io/tls secret with tls.crt, tls.key and ca.crt (cert-manager
+  # layout); the certificate needs the key-manager service name as a DNS SAN.
+  # Requires keyAccess.keyManagerClientTLS.secretName. Empty = plaintext.
+  tls:
+    secretName: ""
+
   image:
     registry: ""
     repository: ztward/key-manager-server
@@ -340,6 +348,11 @@ keyManager:
 # =============================================================================
 keyAccess:
   enabled: true
+
+  # Client certificate key-access presents to key-manager (tls.crt, tls.key),
+  # issued by the CA in the key-manager secret's ca.crt.
+  keyManagerClientTLS:
+    secretName: ""
 
   image:
     registry: ""

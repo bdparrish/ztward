@@ -25,6 +25,13 @@ data:
       key_manager:
         address: {{ include "ztward.keyManager.serviceName" . }}:{{ .Values.keyManager.service.port }}
         timeout: 30s
+        {{- if .Values.keyManager.tls.secretName }}
+        tls:
+          enabled: true
+          ca_file: /etc/ztward-km-ca/ca.crt
+          cert_file: /etc/ztward-km-client/tls.crt
+          key_file: /etc/ztward-km-client/tls.key
+        {{- end }}
       platform:
         address: {{ include "ztward.platform.serviceName" . }}:{{ .Values.platform.service.port }}
         timeout: 30s

@@ -1360,3 +1360,14 @@ func TestValidate_DevClientSecretRejectedInProduction(t *testing.T) {
 		t.Errorf("dev secret must be accepted outside production, got %v", err)
 	}
 }
+
+func TestValidate_DEKClientCertNeedsTLS(t *testing.T) {
+	cfg := &Config{
+		Service: ServiceConfig{Name: "key-manager"},
+		Server:  ServerConfig{Port: 8080},
+		OIDC:    OIDCConfig{TrustedDEKClientCert: true},
+	}
+	if err := validateConfig(cfg); err == nil || !strings.Contains(err.Error(), "trusted_dek_client_cert") {
+		t.Errorf("validateConfig() = %v, want a trusted_dek_client_cert error", err)
+	}
+}

@@ -10,10 +10,12 @@ import (
 
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials/insecure"
+	"google.golang.org/grpc/metadata"
 )
 
 var (
-	addr = flag.String("addr", "localhost:50052", "the address to connect to")
+	addr  = flag.String("addr", "localhost:50052", "the address to connect to")
+	token = flag.String("token", "", "OIDC access token issued by Keycloak (required; key lifecycle calls need the admin role)")
 )
 
 func main() {
@@ -32,6 +34,7 @@ func main() {
 	// Set up context with timeout
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
+	ctx = metadata.AppendToOutgoingContext(ctx, "authorization", "Bearer "+*token)
 
 	// Example 1: List available providers
 	log.Println("=== Testing ListProviders ===")
@@ -116,38 +119,8 @@ func main() {
 		log.Printf("  Status: %s", key.Status.String())
 	}
 
-	// Example 5: Test DEK unwrapping (will likely fail due to ABAC rules)
-	log.Println("\n=== Testing UnwrapDEK ===")
-
-	// Mock encrypted DEK
-	mockEncryptedDEK := []byte("mock-encrypted-dek-for-testing")
-
-	unwrapDEKReq := &keyManager.UnwrapDEKRequest{
-		Subject:      "client-example",
-		Resource:     "example-resource",
-		EncryptedDek: mockEncryptedDEK,
-		KeyId:        keyID,
-		Action:       "unwrap_dek",
-		Context: map[string]string{
-			"client_ip":   "127.0.0.1",
-			"user_agent":  "key-manager-client/1.0",
-			"environment": "development",
-		},
-	}
-
-	unwrapDEKResp, err := client.UnwrapDEK(ctx, unwrapDEKReq)
-	if err != nil {
-		log.Fatalf("UnwrapDEK failed: %v", err)
-	}
-
-	log.Printf("DEK Unwrap Access Granted: %t", unwrapDEKResp.AccessGranted)
-	log.Printf("Access Reason: %s", unwrapDEKResp.AccessReason)
-	log.Printf("Applied Rules: %v", unwrapDEKResp.AppliedRules)
-
-	if unwrapDEKResp.AccessGranted {
-		log.Printf("Subject Key ID: %s", unwrapDEKResp.SubjectKeyId)
-		log.Printf("Encrypted DEK for Subject length: %d bytes", len(unwrapDEKResp.EncryptedDekForSubject))
-	}
+	// UnwrapDEK is not demonstrated: key-manager only unwraps for the key-access
+	// service, which calls it after the access policy has been evaluated.
 
 	// Example 6: Test key rotation
 	log.Println("\n=== Testing RotateKey ===")

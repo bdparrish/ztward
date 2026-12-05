@@ -260,3 +260,24 @@ func TestAddClientCertificate(t *testing.T) {
 		t.Fatal("cert without key must be an error")
 	}
 }
+
+func TestVerifyClientCertIfGiven(t *testing.T) {
+	certFile, _ := writeSelfSignedCert(t)
+
+	cfg := &tls.Config{}
+	if err := VerifyClientCertIfGiven(cfg, certFile); err != nil {
+		t.Fatalf("VerifyClientCertIfGiven: %v", err)
+	}
+	if cfg.ClientAuth != tls.VerifyClientCertIfGiven || cfg.ClientCAs == nil {
+		t.Fatalf("ClientAuth = %v, ClientCAs set = %v", cfg.ClientAuth, cfg.ClientCAs != nil)
+	}
+
+	strict := &tls.Config{ClientAuth: tls.RequireAndVerifyClientCert}
+	if err := VerifyClientCertIfGiven(strict, certFile); err != nil || strict.ClientAuth != tls.RequireAndVerifyClientCert {
+		t.Fatalf("must not weaken a stricter setting: err=%v ClientAuth=%v", err, strict.ClientAuth)
+	}
+
+	if err := VerifyClientCertIfGiven(&tls.Config{}, ""); err == nil {
+		t.Fatal("a missing client CA file must be an error")
+	}
+}

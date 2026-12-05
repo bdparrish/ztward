@@ -68,10 +68,23 @@ spec:
         - name: config
           mountPath: /etc/envoy
           readOnly: true
+        {{- if .Values.keyManager.tls.secretName }}
+        - name: km-ca
+          mountPath: /etc/envoy-km-ca
+          readOnly: true
+        {{- end }}
       volumes:
       - name: config
         configMap:
           name: {{ include "ztward.fullname" . }}-envoy-config
+      {{- if .Values.keyManager.tls.secretName }}
+      - name: km-ca
+        secret:
+          secretName: {{ .Values.keyManager.tls.secretName }}
+          items:
+            - key: ca.crt
+              path: ca.crt
+      {{- end }}
       {{- with .Values.nodeSelector }}
       nodeSelector:
         {{- toYaml . | nindent 8 }}

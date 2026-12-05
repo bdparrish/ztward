@@ -148,6 +148,9 @@ type OIDCConfig struct {
 	// TrustedDEKClients are the OIDC client IDs (azp claim) that key-manager
 	// lets call UnwrapDEK and RewrapClientDEK: the key-access service.
 	TrustedDEKClients []string `mapstructure:"trusted_dek_clients"`
+	// TrustedDEKClientCert makes key-manager also require a verified TLS client
+	// certificate (signed by server.tls.client_ca_file) from those clients.
+	TrustedDEKClientCert bool `mapstructure:"trusted_dek_client_cert"`
 }
 
 // ServicesConfig holds connection information for other services
@@ -464,6 +467,10 @@ func validateConfig(cfg *Config) error {
 	// particular is what lets a caller ask key-manager to unwrap DEKs.
 	if cfg.IsProduction() && slices.Contains(devClientSecrets, cfg.OIDC.ClientSecret) {
 		return fmt.Errorf("oidc.client_secret is a published development default; set a real secret when service.environment is %q", cfg.Service.Environment)
+	}
+
+	if cfg.OIDC.TrustedDEKClientCert && (!cfg.Server.TLS.Enabled || cfg.Server.TLS.ClientCAFile == "") {
+		return fmt.Errorf("oidc.trusted_dek_client_cert requires server.tls.enabled and server.tls.client_ca_file")
 	}
 
 	// mock_auth disables authentication entirely; it must never run in production.

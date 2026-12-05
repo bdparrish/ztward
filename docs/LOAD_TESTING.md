@@ -27,6 +27,7 @@ The k6 script (`load-testing/k6/wrap_unwrap.js`) is fully driven by environment 
 | `KM_TARGET` | Key Manager HTTPS endpoint used for client/service key provisioning. | `localhost:50052` |
 | `KM_TLS` | Whether the Key Manager endpoint requires TLS. | `false` |
 | `CREATE_SERVICE_KEYS` | When `true` **and** `KEY_IDS` is empty, the script creates service (wrap/unwrap) keys before the test. | `true` if `KEY_IDS` empty, otherwise `false` |
+| `SERVICE_KEY_ADMIN_USERNAME`, `SERVICE_KEY_ADMIN_PASSWORD` | Admin user used only to create service keys; required when `CREATE_SERVICE_KEYS=true` because `CreateKey` needs the `admin` role. | _(none)_ |
 | `SERVICE_KEY_COUNT` | Number of service keys to create when `CREATE_SERVICE_KEYS=true`. | `5` |
 | `SERVICE_KEY_PREFIX` | Prefix for auto-created service key names. | `loadtest-service-key` |
 | `SERVICE_KEY_ROTATION_DAYS` | Rotation interval applied to auto-created service keys. | `90` |
@@ -61,7 +62,7 @@ The k6 script (`load-testing/k6/wrap_unwrap.js`) is fully driven by environment 
    export KM_TARGET=key-manager.ztward.svc.cluster.local:50052
    export KM_TLS=false
    export RESOURCE_NAME="loadtest-resource"
-   export POLICY_B64="$(printf '{"artifacts":[{"name":"classification","value":"confidential"}]}' | base64 | tr -d '\n')"
+   export POLICY_B64="$(printf '{"uuid":"loadtest","body":{"dataAttributes":[{"attribute":"https://ztward.local/attr/classification/value/confidential"}]}}' | base64 | tr -d '\n')"
    export REGISTER_CLIENT_KEY=true
    export CLIENT_PUBLIC_KEY_PEM="$(cat /path/to/client-public.pem)"
    export CREATE_SERVICE_KEYS=true

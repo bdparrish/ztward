@@ -55,7 +55,8 @@ trap cleanup EXIT
   echo
   echo "[v3_req]"
   echo "keyUsage = keyEncipherment, dataEncipherment, digitalSignature"
-  echo "extendedKeyUsage = serverAuth"
+  # clientAuth lets key-access present this certificate to key-manager
+  echo "extendedKeyUsage = serverAuth, clientAuth"
   echo "subjectAltName = @alt_names"
   echo
   echo "[alt_names]"

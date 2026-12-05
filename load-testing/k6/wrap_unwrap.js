@@ -18,7 +18,7 @@ const keyManagerUseTLS = (__ENV.KM_TLS || __ENV.KAS_TLS || 'false').toLowerCase(
 const resourceName = __ENV.RESOURCE_NAME || 'loadtest-resource';
 const policyB64 =
   __ENV.POLICY_B64 ||
-  'eyJhcnRpZmFjdHMiOlt7Im5hbWUiOiJjbGFzc2lmaWNhdGlvbiIsInZhbHVlIjoiY29uZmlkZW50aWFsIn1dfQ==';
+  'eyJ1dWlkIjoibG9hZHRlc3QiLCJib2R5Ijp7ImRhdGFBdHRyaWJ1dGVzIjpbeyJhdHRyaWJ1dGUiOiJodHRwczovL3p0d2FyZC5sb2NhbC9hdHRyL2NsYXNzaWZpY2F0aW9uL3ZhbHVlL2NvbmZpZGVudGlhbCJ9XX19';
 const shouldRegisterClientKey = (__ENV.REGISTER_CLIENT_KEY || __ENV.REGISTER_CLIENT_KEYS || 'false').toLowerCase() === 'true';
 const staticClientKeyId = parseClientKeyEnv(shouldRegisterClientKey);
 const clientRegistrationId = __ENV.CLIENT_KEY_CLIENT_ID || __ENV.LOADTEST_USERNAME || 'loadtest-user';
@@ -255,9 +255,37 @@ function registerClientKey() {
   return response.message.key.keyId;
 }
 
+// CreateKey needs the admin role, which the load-test user does not have.
+function fetchAdminToken() {
+  const adminUser = __ENV.SERVICE_KEY_ADMIN_USERNAME;
+  const adminPassword = __ENV.SERVICE_KEY_ADMIN_PASSWORD;
+  if (!adminUser || !adminPassword) {
+    throw new Error(
+      'Creating service keys needs an admin: set SERVICE_KEY_ADMIN_USERNAME and SERVICE_KEY_ADMIN_PASSWORD, or pass existing KEY_IDS.',
+    );
+  }
+  const parts = [
+    `client_id=${encodeURIComponent(clientId)}`,
+    'grant_type=password',
+    `username=${encodeURIComponent(adminUser)}`,
+    `password=${encodeURIComponent(adminPassword)}`,
+  ];
+  if (clientSecret) {
+    parts.push(`client_secret=${encodeURIComponent(clientSecret)}`);
+  }
+  const res = http.post(tokenUrl, parts.join('&'), {
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    tags: { endpoint: 'keycloak_token' },
+  });
+  if (!res || res.status !== 200 || !res.json().access_token) {
+    throw new Error(`Keycloak admin token request failed (status=${res && res.status})`);
+  }
+  return res.json().access_token;
+}
+
 function createServiceKeys(count) {
   ensureKeyManagerConnection();
-  const metadata = { metadata: { authorization: `Bearer ${getAccessToken()}` } };
+  const metadata = { metadata: { authorization: `Bearer ${fetchAdminToken()}` } };
   const created = [];
 
   for (let i = 0; i < count; i += 1) {
@@ -288,8 +316,8 @@ function createServiceKeys(count) {
     });
 
     if (!ok) {
-      const errorMsg = response?.message?.errorMessage || 'unknown error';
-      throw new Error(`CreateKey failed: ${errorMsg}`);
+      const errorMsg = response?.message?.errorMessage || response?.error?.message || 'unknown error';
+      throw new Error(`CreateKey failed (status=${response?.status}): ${errorMsg}`);
     }
 
     created.push(response.message.key.keyId);

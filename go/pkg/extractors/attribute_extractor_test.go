@@ -388,3 +388,10 @@ func BenchmarkExtractAttributesFromPolicy(b *testing.B) {
 		_, _ = ExtractAttributesFromPolicy(policy)
 	}
 }
+
+// A URI without "/value/" used to panic and take the whole server down.
+func TestExtractAttributeKeyValue_NoValueSegment(t *testing.T) {
+	if _, _, err := ExtractAttributeKeyValue("classification::confidential"); err == nil {
+		t.Fatal("expected an error for a URI without /value/")
+	}
+}

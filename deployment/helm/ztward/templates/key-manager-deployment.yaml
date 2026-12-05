@@ -117,6 +117,11 @@ spec:
         - name: admin-key
           mountPath: {{ .Values.keyManager.persistence.mountPath }}
           readOnly: {{ ternary "true" "false" $useAdminKeySecret }}
+        {{- if .Values.keyManager.tls.secretName }}
+        - name: tls
+          mountPath: /etc/ztward-tls
+          readOnly: true
+        {{- end }}
         {{- if .Values.keyManager.externalKeysSecret.enabled }}
         - name: external-keys
           mountPath: /var/run/ztward/external-keys
@@ -139,6 +144,11 @@ spec:
         {{- else }}
         emptyDir: {}
         {{- end }}
+      {{- if .Values.keyManager.tls.secretName }}
+      - name: tls
+        secret:
+          secretName: {{ .Values.keyManager.tls.secretName }}
+      {{- end }}
       {{- if .Values.keyManager.externalKeysSecret.enabled }}
       - name: external-keys
         secret:
