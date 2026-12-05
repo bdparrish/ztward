@@ -1382,8 +1382,9 @@ func TestValidate_UnboundPolicyRefusedInProduction(t *testing.T) {
 	}
 	if err := validateConfig(cfg); err == nil || !strings.Contains(err.Error(), "allow_unbound_policy") {
 		t.Errorf("validateConfig() = %v, want an allow_unbound_policy error", err)
+	}
 }
-  
+
 func TestValidate_DEKClientCertNamesRequiredInProduction(t *testing.T) {
 	cfg := &Config{
 		Service: ServiceConfig{Name: "key-manager", Environment: "production"},
