@@ -95,7 +95,7 @@ func AuthzInterceptor(dekClients []string, requireClientCert bool, certNames []s
 
 // hasVerifiedClientCert reports whether the caller's TLS connection presented
 // a client certificate that chains to the server's client CA and, when names
-// is non-empty, is valid for one of those DNS names.
+// is non-empty, carries one of those names as an exact DNS SAN.
 func hasVerifiedClientCert(ctx context.Context, names []string) bool {
 	p, ok := peer.FromContext(ctx)
 	if !ok {
@@ -108,6 +108,9 @@ func hasVerifiedClientCert(ctx context.Context, names []string) bool {
 	if len(names) == 0 {
 		return true
 	}
+	// Exact comparison, not VerifyHostname: a wildcard certificate must not match.
 	leaf := tlsInfo.State.VerifiedChains[0][0]
-	return slices.ContainsFunc(names, func(name string) bool { return leaf.VerifyHostname(name) == nil })
+	return slices.ContainsFunc(leaf.DNSNames, func(san string) bool {
+		return slices.ContainsFunc(names, func(name string) bool { return strings.EqualFold(san, name) })
+	})
 }

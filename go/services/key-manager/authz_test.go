@@ -99,6 +99,7 @@ func TestAuthzInterceptor_DEKServiceNeedsClientCert(t *testing.T) {
 		{"token over plaintext is denied", context.Background(), KeyManagerService_RewrapClientDEK_FullMethodName, kas, codes.PermissionDenied},
 		{"token with verified certificate is allowed", withPeer(verified), KeyManagerService_UnwrapDEK_FullMethodName, kas, codes.OK},
 		{"certificate for another service is denied", withPeer(certFor("platform")), KeyManagerService_UnwrapDEK_FullMethodName, kas, codes.PermissionDenied},
+		{"certificate name matches case-insensitively", withPeer(certFor("Key-Access")), KeyManagerService_UnwrapDEK_FullMethodName, kas, codes.OK},
 		{"certificate without the service token is denied", withPeer(verified), KeyManagerService_UnwrapDEK_FullMethodName, admin, codes.PermissionDenied},
 		{"admin needs no certificate for admin methods", context.Background(), KeyManagerService_RotateKey_FullMethodName, admin, codes.OK},
 	}
@@ -113,5 +114,16 @@ func TestAuthzInterceptor_DEKServiceNeedsClientCert(t *testing.T) {
 				t.Fatalf("code = %v, want %v (err: %v)", got, tt.want, err)
 			}
 		})
+	}
+}
+
+// A wildcard certificate covers every service in the namespace, so it must
+// not stand in for key-access.
+func TestHasVerifiedClientCert_RejectsWildcard(t *testing.T) {
+	ctx := peer.NewContext(context.Background(), &peer.Peer{AuthInfo: credentials.TLSInfo{State: tls.ConnectionState{
+		VerifiedChains: [][]*x509.Certificate{{{DNSNames: []string{"*.ztward.svc"}}}},
+	}}})
+	if hasVerifiedClientCert(ctx, []string{"key-access.ztward.svc"}) {
+		t.Fatal("wildcard certificate was accepted")
 	}
 }
