@@ -351,8 +351,11 @@ keyAccess:
 
   # Client certificate key-access presents to key-manager (tls.crt, tls.key),
   # issued by the CA in the key-manager secret's ca.crt.
+  # The certificate must carry dnsName as a DNS SAN (default: the key-access
+  # service name); key-manager rejects any other certificate for DEK calls.
   keyManagerClientTLS:
     secretName: ""
+    dnsName: ""
 
   image:
     registry: ""

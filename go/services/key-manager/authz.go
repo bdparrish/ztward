@@ -55,8 +55,10 @@ var methodCallers = map[string]caller{
 // the OIDC client IDs (the token's azp claim) allowed to call the DEK methods.
 // With requireClientCert, such a token only counts when the connection also
 // presented a verified TLS client certificate, so a leaked client secret is
-// not enough on its own.
-func AuthzInterceptor(dekClients []string, requireClientCert bool) grpc.UnaryServerInterceptor {
+// not enough on its own. A non-empty certNames further requires that
+// certificate to be issued for one of those DNS names, so another service's
+// certificate from the same CA does not count.
+func AuthzInterceptor(dekClients []string, requireClientCert bool, certNames []string) grpc.UnaryServerInterceptor {
 	prefix := "/" + KeyManagerService_ServiceDesc.ServiceName + "/"
 	return func(ctx context.Context, req interface{}, info *grpc.UnaryServerInfo, handler grpc.UnaryHandler) (interface{}, error) {
 		if !strings.HasPrefix(info.FullMethod, prefix) {
@@ -73,7 +75,7 @@ func AuthzInterceptor(dekClients []string, requireClientCert bool) grpc.UnarySer
 
 		// The empty check stops a blank list entry from trusting tokens with no azp.
 		isDEKService := claims.AuthorizedParty != "" && slices.Contains(dekClients, claims.AuthorizedParty) &&
-			(!requireClientCert || hasVerifiedClientCert(ctx))
+			(!requireClientCert || hasVerifiedClientCert(ctx, certNames))
 		allowed := true
 		switch need {
 		case callerAdmin:
@@ -92,12 +94,20 @@ func AuthzInterceptor(dekClients []string, requireClientCert bool) grpc.UnarySer
 }
 
 // hasVerifiedClientCert reports whether the caller's TLS connection presented
-// a client certificate that chains to the server's client CA.
-func hasVerifiedClientCert(ctx context.Context) bool {
+// a client certificate that chains to the server's client CA and, when names
+// is non-empty, is valid for one of those DNS names.
+func hasVerifiedClientCert(ctx context.Context, names []string) bool {
 	p, ok := peer.FromContext(ctx)
 	if !ok {
 		return false
 	}
 	tlsInfo, ok := p.AuthInfo.(credentials.TLSInfo)
-	return ok && len(tlsInfo.State.VerifiedChains) > 0
+	if !ok || len(tlsInfo.State.VerifiedChains) == 0 || len(tlsInfo.State.VerifiedChains[0]) == 0 {
+		return false
+	}
+	if len(names) == 0 {
+		return true
+	}
+	leaf := tlsInfo.State.VerifiedChains[0][0]
+	return slices.ContainsFunc(names, func(name string) bool { return leaf.VerifyHostname(name) == nil })
 }
