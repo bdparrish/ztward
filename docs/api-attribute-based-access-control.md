@@ -108,7 +108,7 @@ enum Decision {
 
 **Purpose**: Provides additional contextual information for decision making
 
-**Key Behavior**: Context attributes are merged into both subject and resource attributes during evaluation, allowing for dynamic, contextual access control.
+**Key Behavior**: Context is supplied by the caller, so it is never merged into subject or resource attributes. Policies see it as `environment` (for example `input.environment.ip_address` in Rego); entitlements do not use it.
 
 **Common Attributes**:
 - `ip_address` - Request IP address
@@ -325,7 +325,7 @@ The system evaluates access decisions in the following order:
 
 - Use context for dynamic, request-specific information
 - Avoid putting static identity information in context (use subject_attributes instead)
-- Context attributes can be used for both subject and resource matching
+- Context is only available to policies, as `environment`; it cannot satisfy subject or resource conditions
 - Include security-relevant context (IP, MFA status, device type)
 
 ### 4. Action Naming
@@ -383,9 +383,24 @@ The system evaluates access decisions in the following order:
 
 ### Context Attribute Security
 
-- Context attributes are merged into both subject and resource matching
-- Context can override subject attributes (use with caution)
-- Validate context attributes at the application layer before sending
+- Context is untrusted: for WrapDEK/UnwrapDEK it comes from the end user
+- It is never merged into subject or resource attributes and cannot override them
+- Policies still see it as `environment`, so a condition such as `environment.mfa == "true"` is satisfied by whatever the caller sends. Do not grant access, or scope a deny, on a context value
+
+### Evaluation Order
+
+1. Deny policies. A matching deny policy wins over every entitlement and allow policy, whatever its priority. A deny policy that cannot be evaluated denies.
+2. Entitlements.
+3. Allow policies, highest priority first.
+4. Default deny.
+
+### Whose Subject Attributes
+
+The `subject_attributes` in a request are honoured only from admins and from clients listed in `oidc.trusted_decision_clients` (enforcement points that decide for their users). For any other caller the platform replaces them with the claims of the caller's own token, so a user can only ask about themselves. List only confidential service clients that call with their own client-credentials token; listing a client that end users sign in through would let each of its users claim any attributes. key-access needs no entry, because it forwards the user's token.
+
+### Rego Restrictions
+
+Rego policies cannot use `http.send`, `net.lookup_ip_addr`, `opa.runtime`, `trace`, `rego.parse_module` or `rego.metadata.*`. A policy that does is rejected when it is saved.
 
 ## Integration Example (Go)
 

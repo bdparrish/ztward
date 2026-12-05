@@ -7,6 +7,8 @@ import (
 	"slices"
 	"time"
 
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/types/known/structpb"
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
@@ -88,8 +90,9 @@ func (s *Server) GetDecision(ctx context.Context, req *GetDecisionRequest) (*Get
 		logger.Info("Using Policy Decision Point for evaluation")
 		decision, err = s.pdp.EvaluateDecision(ctx, req)
 		if err != nil {
-			logger.Error("PDP evaluation error: %v, falling back to legacy", err)
-			decision = s.evaluateDecision(req)
+			// Fail closed: never fall back to the in-memory sample rules.
+			logger.Error("PDP evaluation error: %v", err)
+			decision = s.pdp.defaultDenyDecision(req, "Policy evaluation failed")
 		}
 	} else {
 		logger.Info("Using legacy decision evaluation (no PDP configured)")
@@ -134,12 +137,9 @@ func (s *Server) GetEntitlements(ctx context.Context, req *GetEntitlementsReques
 		logger.Info("Using PDP to query entitlements from database")
 		dbEntitlements, err := s.pdp.GetEntitlementsForSubject(ctx, req)
 		if err != nil {
-			logger.Error("error querying entitlements from database: %v, falling back to in-memory", err)
-			// Fall back to in-memory map
-			subjectID := extractSubjectID(req.Subject)
-			if subjectID != "" {
-				allEntitlements = s.getEntitlementsForSubject(subjectID, req)
-			}
+			// Never answer from the in-memory sample data instead.
+			logger.Error("error querying entitlements from database: %v", err)
+			return nil, status.Error(codes.Unavailable, "entitlements are temporarily unavailable")
 		} else {
 			allEntitlements = dbEntitlements
 		}

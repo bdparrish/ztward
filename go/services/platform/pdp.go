@@ -85,7 +85,18 @@ func (pdp *PolicyDecisionPoint) EvaluateDecision(ctx context.Context, req *GetDe
 		span.End()
 	}()
 
-	// Step 1: Check entitlements first (more specific)
+	// Step 1: Deny policies override everything else, so they run first.
+	denyDecision, err := pdp.evaluatePoliciesWithEffect(ctx, req, models.PolicyEffectDeny)
+	if err != nil {
+		logger.Info("PDP: Policy evaluation error: %v", err)
+		result = pdp.defaultDenyDecision(req, fmt.Sprintf("Policy evaluation failed: %v", err))
+		return result, nil
+	}
+	if denyDecision != nil {
+		return denyDecision, nil
+	}
+
+	// Step 2: Check entitlements (more specific grants)
 	entitlementDecision, evalErr := pdp.evaluateEntitlements(ctx, req)
 	if evalErr != nil {
 		logger.Info("PDP: Entitlement evaluation error: %v", evalErr)
@@ -94,9 +105,9 @@ func (pdp *PolicyDecisionPoint) EvaluateDecision(ctx context.Context, req *GetDe
 		return entitlementDecision, nil
 	}
 
-	// Step 2: Evaluate policies (more general rules)
+	// Step 3: Evaluate allow policies (more general rules)
 	var policyDecision *DecisionResult
-	policyDecision, err = pdp.evaluatePolicies(ctx, req)
+	policyDecision, err = pdp.evaluatePoliciesWithEffect(ctx, req, models.PolicyEffectAllow)
 	if err != nil {
 		logger.Info("PDP: Policy evaluation error: %v", err)
 		result = pdp.defaultDenyDecision(req, fmt.Sprintf("Policy evaluation failed: %v", err))
@@ -107,7 +118,7 @@ func (pdp *PolicyDecisionPoint) EvaluateDecision(ctx context.Context, req *GetDe
 		return policyDecision, nil
 	}
 
-	// Step 3: Default deny
+	// Step 4: Default deny
 	recordPDPDefaultDeny(ctx)
 	return pdp.defaultDenyDecision(req, "No matching policies or entitlements found"), nil
 }
@@ -151,10 +162,9 @@ func (pdp *PolicyDecisionPoint) evaluateEntitlements(ctx context.Context, req *G
 		subjectAttrs[k] = pbValueToInterface(v)
 	}
 
-	// Merge context attributes into subject attributes
-	for k, v := range req.Context {
-		subjectAttrs[k] = v
-	}
+	// req.Context is supplied by the end caller, so it is never merged into
+	// subject or resource attributes: that would let a caller grant itself
+	// attributes its token does not carry.
 
 	// Find matching entitlements
 	matchReq := &models.EntitlementMatchRequest{
@@ -169,16 +179,6 @@ func (pdp *PolicyDecisionPoint) evaluateEntitlements(ctx context.Context, req *G
 		return nil, fmt.Errorf("failed to find matching entitlements: %w", err)
 	}
 
-	// Build combined resource attributes (including context for matching)
-	combinedResourceAttrs := make(map[string]string)
-	for k, v := range req.ResourceAttributes {
-		combinedResourceAttrs[k] = v
-	}
-	// Also include context in resource matching
-	for k, v := range req.Context {
-		combinedResourceAttrs[k] = v
-	}
-
 	// Check each entitlement
 	evaluated := 0
 	for _, ent := range entitlements {
@@ -191,7 +191,7 @@ func (pdp *PolicyDecisionPoint) evaluateEntitlements(ctx context.Context, req *G
 
 		// Check if resource attributes match (if specified)
 		if len(ent.ResourceAttributes) > 0 {
-			if !pdp.matchesResourceAttributes(ent.ResourceAttributes, combinedResourceAttrs) {
+			if !pdp.matchesResourceAttributes(ent.ResourceAttributes, req.ResourceAttributes) {
 				continue
 			}
 		}
@@ -221,9 +221,23 @@ func (pdp *PolicyDecisionPoint) evaluateEntitlements(ctx context.Context, req *G
 
 // evaluatePolicies evaluates all enabled policies
 
+// evaluatePolicies applies deny-overrides: a matching deny policy wins over
+// any allow policy, whatever their priority.
 func (pdp *PolicyDecisionPoint) evaluatePolicies(ctx context.Context, req *GetDecisionRequest) (*DecisionResult, error) {
+	decision, err := pdp.evaluatePoliciesWithEffect(ctx, req, models.PolicyEffectDeny)
+	if err != nil || decision != nil {
+		return decision, err
+	}
+	return pdp.evaluatePoliciesWithEffect(ctx, req, models.PolicyEffectAllow)
+}
+
+// evaluatePoliciesWithEffect evaluates the enabled policies with the given
+// effect, in priority order, and returns the first that matches. A deny policy
+// that cannot be evaluated denies: skipping it would fail open.
+func (pdp *PolicyDecisionPoint) evaluatePoliciesWithEffect(ctx context.Context, req *GetDecisionRequest, effect models.PolicyEffect) (*DecisionResult, error) {
 	ctx, span := startPDPSpan(ctx, "PDP.evaluatePolicies",
 		attribute.String("action", req.Action),
+		attribute.String("effect", string(effect)),
 	)
 	defer span.End()
 
@@ -245,18 +259,13 @@ func (pdp *PolicyDecisionPoint) evaluatePolicies(ctx context.Context, req *GetDe
 		evalInput.Subject[k] = pbValueToInterface(v)
 	}
 
-	// Merge context attributes into subject attributes
-	// This allows policies to evaluate based on contextual information
-	for k, v := range req.Context {
-		evalInput.Subject[k] = v
-	}
-
 	// Copy resource attributes from request
 	for k, v := range req.ResourceAttributes {
 		evalInput.Resource[k] = v
 	}
 
-	// Also add context to environment (for backward compatibility)
+	// Caller-supplied context is only visible as environment, never as
+	// subject or resource attributes.
 	for k, v := range req.Context {
 		evalInput.Environment[k] = v
 	}
@@ -264,18 +273,22 @@ func (pdp *PolicyDecisionPoint) evaluatePolicies(ctx context.Context, req *GetDe
 	// Evaluate policies in priority order (highest first)
 	policiesEvaluated := 0
 	for _, policy := range policies {
-		policiesEvaluated++
-		engine, err := pdp.engineFactory.GetEngine(policy.Language)
-		if err != nil {
-			logger.Info("PDP: Unsupported policy language %s for policy %s", policy.Language, policy.Name)
-			span.RecordError(err)
+		if policy.Effect != effect {
 			continue
 		}
-
-		result, err := engine.Evaluate(ctx, policy, evalInput)
+		policiesEvaluated++
+		var result *policy_engine.EvaluationResult
+		engine, err := pdp.engineFactory.GetEngine(policy.Language)
+		if err == nil {
+			result, err = engine.Evaluate(ctx, policy, evalInput)
+		}
 		if err != nil {
 			logger.Info("PDP: Policy evaluation error for %s: %v", policy.Name, err)
-			continue
+			span.RecordError(err)
+			if effect != models.PolicyEffectDeny {
+				continue
+			}
+			result = &policy_engine.EvaluationResult{Allow: true, Reason: "deny policy could not be evaluated"}
 		}
 
 		logger.Info("PDP: Policy %s (priority %d) evaluated: allow=%v, reason=%s",

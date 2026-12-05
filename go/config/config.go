@@ -148,6 +148,10 @@ type OIDCConfig struct {
 	// TrustedDEKClients are the OIDC client IDs (azp claim) that key-manager
 	// lets call UnwrapDEK and RewrapClientDEK: the key-access service.
 	TrustedDEKClients []string `mapstructure:"trusted_dek_clients"`
+	// TrustedDecisionClients are the OIDC client IDs (azp claim) that the
+	// platform lets ask for decisions about a subject other than themselves:
+	// enforcement points acting for their users. Admins always may.
+	TrustedDecisionClients []string `mapstructure:"trusted_decision_clients"`
 	// TrustedDEKClientCert makes key-manager also require a verified TLS client
 	// certificate (signed by server.tls.client_ca_file) from those clients.
 	TrustedDEKClientCert bool `mapstructure:"trusted_dek_client_cert"`
