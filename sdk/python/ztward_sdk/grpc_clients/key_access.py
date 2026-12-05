@@ -84,6 +84,7 @@ class KeyAccessClient:
         action: str = "unwrap",
         context: Optional[Dict[str, str]] = None,
         policy: str = "",
+        policy_binding: str = "",
     ) -> UnwrapDEKResponse:
         if not resource:
             raise ValidationError("resource is required")
@@ -103,6 +104,9 @@ class KeyAccessClient:
             action=action or "unwrap",
             context=context or {},
             policy=policy or "",
+            # From the manifest's key access object. The server releases the
+            # DEK only if it proves the policy is the one the DEK was created with.
+            policy_binding=policy_binding or "",
         )
         response = self._stub.UnwrapDEK(proto_request, metadata=metadata)
         return UnwrapDEKResponse(

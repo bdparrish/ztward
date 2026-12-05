@@ -155,6 +155,7 @@ public final class ZtwardClient {
                 action,
                 context,
                 manifest.encryptionInformation().policy(),
+                keyAccess.policyBinding() == null ? "" : keyAccess.policyBinding().hash(),
                 currentKeyPair.getMetadata().getKeyId()
         );
 

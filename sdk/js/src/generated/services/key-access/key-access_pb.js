@@ -57,6 +57,7 @@ export const UnwrapDEKRequest = /*@__PURE__*/ proto3.makeMessageType(
     { no: 5, name: "action", kind: "scalar", T: 9 /* ScalarType.STRING */ },
     { no: 6, name: "context", kind: "map", K: 9 /* ScalarType.STRING */, V: {kind: "scalar", T: 9 /* ScalarType.STRING */} },
     { no: 7, name: "policy", kind: "scalar", T: 9 /* ScalarType.STRING */ },
+    { no: 8, name: "policy_binding", kind: "scalar", T: 9 /* ScalarType.STRING */ },
   ],
 );
 

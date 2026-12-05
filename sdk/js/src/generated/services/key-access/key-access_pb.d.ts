@@ -198,6 +198,15 @@ export declare class UnwrapDEKRequest extends Message<UnwrapDEKRequest> {
    */
   policy: string;
 
+  /**
+   * The policy binding from the manifest's key access object: base64 of
+   * HMAC-SHA256(DEK, policy). Proves that `policy` is the policy the DEK was
+   * created with; the unwrap is refused if it does not verify.
+   *
+   * @generated from field: string policy_binding = 8;
+   */
+  policyBinding: string;
+
   constructor(data?: PartialMessage<UnwrapDEKRequest>);
 
   static readonly runtime: typeof proto3;

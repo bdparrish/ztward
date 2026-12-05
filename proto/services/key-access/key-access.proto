@@ -86,6 +86,11 @@ message UnwrapDEKRequest {
   // The base64-encoded ZTDF policy from the manifest
   // Contains data attributes that must be matched against user's JWT claims
   string policy = 7;
+
+  // The policy binding from the manifest's key access object: base64 of
+  // HMAC-SHA256(DEK, policy). Proves that `policy` is the policy the DEK was
+  // created with; the unwrap is refused if it does not verify.
+  string policy_binding = 8;
 }
 
 // UnwrapDEKResponse represents the response from unwrapping a DEK

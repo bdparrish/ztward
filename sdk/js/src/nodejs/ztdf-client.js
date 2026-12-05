@@ -38,6 +38,7 @@ import {
   calculatePayloadHash,
   calculatePolicyBinding,
   verifyPolicyBinding,
+  policyBindingHash,
   verifyPayloadHash,
 } from '../ztdf/crypto.js';
 import { bytesToBase64, base64ToBytes } from '../utils/helpers.js';
@@ -426,6 +427,7 @@ export class ZtdfClient {
       wrappedKeyBase64: keyAccess.wrappedKey,
       keyId: keyAccess.kid || '',
       policy: encInfo.policy || '',
+      policyBinding: policyBindingHash(keyAccess),
       context,
     });
 
@@ -572,7 +574,7 @@ export class ZtdfClient {
     };
   }
 
-  async _unwrapDekFromKas({ resource, wrappedKeyBase64, keyId, policy, context }) {
+  async _unwrapDekFromKas({ resource, wrappedKeyBase64, keyId, policy, policyBinding, context }) {
     const response = await this.kasClient.unwrapDEK({
       resource,
       wrappedDek: base64ToBytes(wrappedKeyBase64),
@@ -581,6 +583,9 @@ export class ZtdfClient {
       action: 'decrypt',
       context: normalizeStringMap(context),
       policy: policy || '',
+      // The server releases the DEK only if this proves the policy is the
+      // one the DEK was created with.
+      policyBinding: policyBinding || '',
     });
 
     if (!response.accessGranted) {

@@ -135,6 +135,7 @@ func TestUnwrapDEK_FIPSDeliversDEKToECCClientKey(t *testing.T) {
 	resp, err := srv.dekService.UnwrapDEK(ctx, &UnwrapDEKRequest{
 		Subject: "alice", Resource: "r1", KeyId: created.Key.KeyId,
 		ClientKeyId: "browser-key", EncryptedDek: encryptedDEK,
+		Policy: testPolicy, PolicyBinding: testPolicyBinding(dek),
 	})
 	if err != nil || !resp.AccessGranted {
 		t.Fatalf("UnwrapDEK for ECC client in FIPS mode: %v %s", err, resp.GetAccessReason())

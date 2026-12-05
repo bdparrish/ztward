@@ -169,8 +169,8 @@ func (c *KeyAccessClient) RequestDEK(ctx context.Context, req *DEKRequest) (resp
 //
 // Example:
 //
-//	dek, err := client.KeyAccess.UnwrapDEK(ctx, "my-app", wrappedDEK)
-func (c *KeyAccessClient) UnwrapDEK(ctx context.Context, resource, clientKid, kid string, wrappedDEK []byte, policy string) (dek []byte, err error) {
+//	dek, err := client.KeyAccess.UnwrapDEK(ctx, "my-app", clientKid, kid, wrappedDEK, policy, policyBinding)
+func (c *KeyAccessClient) UnwrapDEK(ctx context.Context, resource, clientKid, kid string, wrappedDEK []byte, policy, policyBinding string) (dek []byte, err error) {
 	// Validate request
 	if resource == "" {
 		return nil, ErrResourceRequired
@@ -206,6 +206,9 @@ func (c *KeyAccessClient) UnwrapDEK(ctx context.Context, resource, clientKid, ki
 		ClientKeyId: clientKid,
 		Action:      "unwrap_dek",
 		Policy:      policy,
+		// From the manifest's key access object. The server releases the DEK
+		// only if it proves the policy is the one the DEK was created with.
+		PolicyBinding: policyBinding,
 	})
 	if rpcErr != nil {
 		err = fmt.Errorf("failed to unwrap DEK: %w", rpcErr)

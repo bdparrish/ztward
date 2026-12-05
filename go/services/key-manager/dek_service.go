@@ -5,6 +5,7 @@ import (
 	"crypto"
 	"crypto/ecdsa"
 	"crypto/elliptic"
+	"crypto/hmac"
 	"crypto/mlkem"
 	"crypto/rand"
 	"crypto/rsa"
@@ -31,6 +32,34 @@ type DEKUnwrappingService struct {
 	clientKeyStore  ClientKeyStore
 	auditLogger     AuditLogger
 	fipsEnabled     bool
+	// allowUnboundPolicy lets requests without a policy binding through.
+	// Migration only: see verifyPolicyBinding.
+	allowUnboundPolicy bool
+}
+
+// verifyPolicyBinding checks that policy is the policy the DEK was created
+// with: binding must be base64 of HMAC-SHA256(dek, policy), which only a
+// holder of the DEK could have produced. Without this check, anyone holding a
+// wrapped DEK could present it with a policy of their own that they satisfy.
+// allowUnbound accepts a request that carries no binding at all (clients from
+// before the binding was sent); a binding that is present must always verify.
+func verifyPolicyBinding(dek []byte, policy, binding string, allowUnbound bool) error {
+	if binding == "" {
+		if allowUnbound {
+			return nil
+		}
+		return fmt.Errorf("policy binding is required")
+	}
+	want, err := base64.StdEncoding.DecodeString(binding)
+	if err != nil {
+		return fmt.Errorf("policy binding is not valid base64")
+	}
+	mac := hmac.New(sha256.New, dek)
+	mac.Write([]byte(policy))
+	if !hmac.Equal(mac.Sum(nil), want) {
+		return fmt.Errorf("policy binding does not match the policy")
+	}
+	return nil
 }
 
 const yubiKeyPlainDEKEnvelopeVersion = "yubikey-plain-dek-v1"
@@ -123,6 +152,18 @@ func (d *DEKUnwrappingService) UnwrapDEK(ctx context.Context, req *UnwrapDEKRequ
 		reason := fmt.Sprintf("Failed to decrypt DEK: %v", err)
 		d.logDEKAccess(ctx, req, false, reason, nil)
 		return d.createDeniedResponse(req, reason), nil
+	}
+
+	// The policy the caller was authorized against must be the one bound to this DEK.
+	if err := verifyPolicyBinding(dekBytes, req.Policy, req.PolicyBinding, d.allowUnboundPolicy); err != nil {
+		reason := fmt.Sprintf("Policy binding rejected: %v", err)
+		d.logDEKAccess(ctx, req, false, reason, nil)
+		return d.createDeniedResponse(req, reason), nil
+	}
+
+	if req.PolicyBinding == "" {
+		// Only reachable with allow_unbound_policy; leave a trail for each one.
+		logger.Warn("DEK released without a policy binding - Subject: %s, Resource: %s, KeyID: %s", req.Subject, req.Resource, req.KeyId)
 	}
 
 	// Step 5: Get the subject's public key for re-encryption

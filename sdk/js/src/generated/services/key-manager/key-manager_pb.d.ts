@@ -906,6 +906,20 @@ export declare class UnwrapDEKRequest extends Message<UnwrapDEKRequest> {
    */
   action: string;
 
+  /**
+   * The base64 ZTDF policy the caller was authorized against, and its
+   * binding: base64 of HMAC-SHA256(DEK, policy). The DEK is only released
+   * when the binding verifies against the decrypted DEK.
+   *
+   * @generated from field: string policy = 8;
+   */
+  policy: string;
+
+  /**
+   * @generated from field: string policy_binding = 9;
+   */
+  policyBinding: string;
+
   constructor(data?: PartialMessage<UnwrapDEKRequest>);
 
   static readonly runtime: typeof proto3;

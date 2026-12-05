@@ -476,7 +476,7 @@ func (c *Client) Unwrap(ctx context.Context, tdo *models.TrustedDataObject, opts
 	}
 
 	// Step 3: Unwrap DEK using KAS (returns DEK encrypted with client's public key)
-	encryptedDEKForSubject, err := c.unwrapDEK(ctx, wrappedKey, kao.Kid, opts.Resource, encInfo.Policy)
+	encryptedDEKForSubject, err := c.unwrapDEK(ctx, wrappedKey, kao.Kid, opts.Resource, encInfo.Policy, kao.GetPolicyBinding().GetHash())
 	if err != nil {
 		return nil, err
 	}
@@ -680,7 +680,7 @@ func (c *Client) wrapDEK(ctx context.Context, dek []byte, resource string, polic
 }
 
 // unwrapDEK unwraps a DEK using the Key Access Server
-func (c *Client) unwrapDEK(ctx context.Context, wrappedDEK []byte, keyID string, resource string, policy string) ([]byte, error) {
+func (c *Client) unwrapDEK(ctx context.Context, wrappedDEK []byte, keyID string, resource string, policy string, policyBinding string) ([]byte, error) {
 	// Get auth token
 	authCtx := ctx
 	if c.authConfig.AllowInsecureIssuer {
@@ -715,6 +715,9 @@ func (c *Client) unwrapDEK(ctx context.Context, wrappedDEK []byte, keyID string,
 		KeyId:       keyID,
 		Action:      "unwrap_dek",
 		Policy:      policy,
+		// The server releases the DEK only if this binding proves the policy
+		// is the one the DEK was created with.
+		PolicyBinding: policyBinding,
 	})
 	if err != nil {
 		return nil, &models.Error{

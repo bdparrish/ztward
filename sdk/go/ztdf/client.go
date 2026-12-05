@@ -54,7 +54,7 @@ import (
 // This interface allows for dependency injection and testing.
 type keyAccessProvider interface {
 	RequestDEK(ctx context.Context, req *ztward.DEKRequest) (*ztward.DEKResponse, error)
-	UnwrapDEK(ctx context.Context, resource, clientKeyID, keyID string, wrappedDEK []byte, policy string) ([]byte, error)
+	UnwrapDEK(ctx context.Context, resource, clientKeyID, keyID string, wrappedDEK []byte, policy, policyBinding string) ([]byte, error)
 }
 
 // Client provides high-level methods for working with ZTDF files.
@@ -223,7 +223,7 @@ func (c *Client) Unwrap(ctx context.Context, tdo *TrustedDataObject, opts *Unwra
 	}
 
 	// Step 3: Unwrap DEK using Key Access Server
-	encryptedDEK, err := c.unwrapDEK(ctx, opts, kao.Kid, wrappedKey, encInfo.Policy)
+	encryptedDEK, err := c.unwrapDEK(ctx, opts, kao.Kid, wrappedKey, encInfo.Policy, kao.GetPolicyBinding().GetHash())
 	if err != nil {
 		return nil, err
 	}
@@ -374,7 +374,7 @@ func (c *Client) wrapDEK(ctx context.Context, resource, clientKeyID string, clie
 }
 
 // unwrapDEK unwraps a DEK using the Key Access Server
-func (c *Client) unwrapDEK(ctx context.Context, cfg *UnwrapOptions, kid string, wrappedDEK []byte, policy string) ([]byte, error) {
+func (c *Client) unwrapDEK(ctx context.Context, cfg *UnwrapOptions, kid string, wrappedDEK []byte, policy, policyBinding string) ([]byte, error) {
 	if cfg.Resource == "" {
 		return nil, fmt.Errorf("%s: %s", ErrMsgFailedToUnwrapDEK, "resource identifier cannot be empty")
 	}
@@ -385,7 +385,7 @@ func (c *Client) unwrapDEK(ctx context.Context, cfg *UnwrapOptions, kid string, 
 		keyAccess = c.ztwardClient.KeyAccess
 	}
 
-	dek, err := keyAccess.UnwrapDEK(ctx, cfg.Resource, cfg.ClientKeyID, kid, wrappedDEK, policy)
+	dek, err := keyAccess.UnwrapDEK(ctx, cfg.Resource, cfg.ClientKeyID, kid, wrappedDEK, policy, policyBinding)
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", ErrMsgFailedToUnwrapDEK, err)
 	}

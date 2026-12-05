@@ -140,6 +140,7 @@ class ZtwardClient:
             action="decrypt",
             context={},
             policy=manifest.encryption_information.policy or "",
+            policy_binding=entry.policy_binding.hash if entry.policy_binding else "",
         )
         if not result.access_granted:
             raise APIError(result.access_reason or "access denied")

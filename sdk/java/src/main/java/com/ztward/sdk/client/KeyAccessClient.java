@@ -43,6 +43,7 @@ public final class KeyAccessClient {
                                      String action,
                                      Map<String, String> context,
                                      String policyBase64,
+                                     String policyBinding,
                                      String clientKeyId) {
         KeyAccess.UnwrapDEKRequest request = KeyAccess.UnwrapDEKRequest.newBuilder()
                 .setResource(resource)
@@ -51,6 +52,9 @@ public final class KeyAccessClient {
                 .setAction(action)
                 .putAllContext(context)
                 .setPolicy(policyBase64 == null ? "" : policyBase64)
+                // From the manifest's key access object. The server releases the
+                // DEK only if it proves the policy is the one the DEK was created with.
+                .setPolicyBinding(policyBinding == null ? "" : policyBinding)
                 .setClientKeyId(clientKeyId)
                 .build();
         KeyAccess.UnwrapDEKResponse response = stub.unwrapDEK(request);

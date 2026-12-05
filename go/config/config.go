@@ -235,6 +235,11 @@ type PlatformConfig struct {
 type KeyManagerConfig struct {
 	SeedSampleData bool   `mapstructure:"seed_sample_data"`
 	SeedDataPath   string `mapstructure:"seed_data_path"`
+	// AllowUnboundPolicy accepts UnwrapDEK requests that carry no policy
+	// binding. Migration only, for clients older than the binding check: with
+	// it on, a wrapped DEK can be unwrapped under a policy it was not created
+	// with. Refused in production.
+	AllowUnboundPolicy bool `mapstructure:"allow_unbound_policy"`
 }
 
 // ExternalKeysConfig controls how externally managed key pairs are loaded
@@ -473,6 +478,10 @@ func validateConfig(cfg *Config) error {
 		return fmt.Errorf("oidc.client_secret is a published development default; set a real secret when service.environment is %q", cfg.Service.Environment)
 	}
 
+	if cfg.KeyManager.AllowUnboundPolicy && cfg.IsProduction() {
+		return fmt.Errorf("key_manager.allow_unbound_policy must not be set when service.environment is %q", cfg.Service.Environment)
+	}
+
 	if cfg.OIDC.TrustedDEKClientCert && (!cfg.Server.TLS.Enabled || cfg.Server.TLS.ClientCAFile == "") {
 		return fmt.Errorf("oidc.trusted_dek_client_cert requires server.tls.enabled and server.tls.client_ca_file")
 	}
@@ -628,7 +637,10 @@ func (c *Config) IsDevelopment() bool {
 
 // IsProduction returns true if running in production mode
 func (c *Config) IsProduction() bool {
-	return c.Service.Environment == "production" || c.Service.Environment == "prod"
+	// Case and whitespace must not let "Production" slip past the checks
+	// that refuse development-only settings.
+	env := strings.ToLower(strings.TrimSpace(c.Service.Environment))
+	return env == "production" || env == "prod"
 }
 
 // MockAuthAllowed reports whether a server may fall back to mock authentication:
