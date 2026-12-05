@@ -49,6 +49,14 @@ oidc:
   issuer_url: http://keycloak:8080/realms/ztward
   allow_insecure_issuer: true  # Development only: Docker hostname differs from the token issuer
   client_id: ztward-key-access
+  # OIDC clients (azp claim) that may ask for decisions about a subject other
+  # than themselves, such as an API enforcing access for its users. Everyone
+  # else, except admins, gets decisions about their own token only.
+  # List only confidential service clients that call with their own
+  # client-credentials token. Never list a client that end users sign in
+  # through: every one of its users could then claim any attributes.
+  # key-access does not belong here; it forwards the user's token.
+  trusted_decision_clients: []
 
 security:
   rate_limiting:

@@ -167,6 +167,7 @@ func main() {
 		licenseEnforcer.UnaryServerInterceptor(),
 		rateLimiter.UnaryServerInterceptor(),
 		authService.AuthInterceptor(),
+		platform.SubjectInterceptor(cfg.OIDC.TrustedDecisionClients),
 	}
 	streamInterceptors := []grpc.StreamServerInterceptor{
 		licenseEnforcer.StreamServerInterceptor(),

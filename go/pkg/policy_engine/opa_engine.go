@@ -6,8 +6,38 @@ import (
 
 	"github.com/bdparrish/ztward/go/pkg/models"
 
+	"github.com/open-policy-agent/opa/ast"
 	"github.com/open-policy-agent/opa/rego"
 )
+
+// policyCapabilities is what a policy may use: every builtin except the ones
+// that reach outside the evaluation. A policy decides from its input alone; it
+// must not make network calls (SSRF from inside the cluster) or read the
+// server's environment and configuration.
+var policyCapabilities = func() *ast.Capabilities {
+	blocked := map[string]bool{
+		"http.send":           true,
+		"net.lookup_ip_addr":  true,
+		"opa.runtime":         true,
+		"trace":               true,
+		"rego.parse_module":   true,
+		"rego.metadata.chain": true,
+		"rego.metadata.rule":  true,
+		// Unbounded work or outbound request signing; no use in an access policy.
+		"net.cidr_expand":        true,
+		"providers.aws.sign_req": true,
+	}
+	caps := ast.CapabilitiesForThisVersion()
+	allowed := caps.Builtins[:0]
+	for _, builtin := range caps.Builtins {
+		if !blocked[builtin.Name] {
+			allowed = append(allowed, builtin)
+		}
+	}
+	caps.Builtins = allowed
+	caps.AllowNet = []string{}
+	return caps
+}()
 
 // OPAEngine implements PolicyEngine for Open Policy Agent (Rego)
 type OPAEngine struct{}
@@ -27,6 +57,11 @@ func (e *OPAEngine) Evaluate(ctx context.Context, policy *models.Policy, input *
 	r := rego.New(
 		rego.Query("data.ztward.authz.allow"),
 		rego.Module(policy.Name, policy.PolicyContent),
+		rego.Capabilities(policyCapabilities),
+		// A builtin that errors (say to_number on a caller-supplied string)
+		// must fail the evaluation, not quietly make the rule undefined: for
+		// a deny policy "undefined" would mean "does not apply".
+		rego.StrictBuiltinErrors(true),
 	)
 
 	// Prepare the query
@@ -89,6 +124,7 @@ func (e *OPAEngine) ValidatePolicy(ctx context.Context, policyContent string, la
 	r := rego.New(
 		rego.Query("data.ztward.authz.allow"),
 		rego.Module("validation", policyContent),
+		rego.Capabilities(policyCapabilities),
 	)
 
 	_, err := r.PrepareForEval(ctx)

@@ -226,6 +226,7 @@ A valid token is not enough for sensitive operations:
 | key-manager `GetKey`, `ListKeys` | `admin` realm role, or a trusted DEK client |
 | Other key-manager methods | Any verified token; client-key methods act only on the caller's own keys |
 | PAP REST API (`/api/v1/*`) | `admin` realm role |
+| platform `GetDecision`, `GetEntitlements` about another subject | `admin` realm role, or a client in `oidc.trusted_decision_clients`. Any other caller gets a decision about their own token's claims, whatever subject they send. |
 
 The `ztward-key-access` client must have the `ztward-key-manager-aud` scope so
 its service token carries the key-manager audience.
