@@ -49,7 +49,7 @@ func TestAuthzInterceptor(t *testing.T) {
 		{"other services pass through", "/grpc.health.v1.Health/Check", nil, codes.OK},
 	}
 
-	interceptor := AuthzInterceptor([]string{"ztward-key-access", ""}, false)
+	interceptor := AuthzInterceptor([]string{"ztward-key-access", ""}, false, nil)
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			ctx := context.Background()
@@ -83,7 +83,10 @@ func TestAuthzInterceptor_DEKServiceNeedsClientCert(t *testing.T) {
 	withPeer := func(state tls.ConnectionState) context.Context {
 		return peer.NewContext(context.Background(), &peer.Peer{AuthInfo: credentials.TLSInfo{State: state}})
 	}
-	verified := tls.ConnectionState{VerifiedChains: [][]*x509.Certificate{{{}}}}
+	certFor := func(name string) tls.ConnectionState {
+		return tls.ConnectionState{VerifiedChains: [][]*x509.Certificate{{{DNSNames: []string{name}}}}}
+	}
+	verified := certFor("key-access")
 
 	tests := []struct {
 		name   string
@@ -95,11 +98,13 @@ func TestAuthzInterceptor_DEKServiceNeedsClientCert(t *testing.T) {
 		{"token without certificate is denied", withPeer(tls.ConnectionState{}), KeyManagerService_UnwrapDEK_FullMethodName, kas, codes.PermissionDenied},
 		{"token over plaintext is denied", context.Background(), KeyManagerService_RewrapClientDEK_FullMethodName, kas, codes.PermissionDenied},
 		{"token with verified certificate is allowed", withPeer(verified), KeyManagerService_UnwrapDEK_FullMethodName, kas, codes.OK},
+		{"certificate for another service is denied", withPeer(certFor("platform")), KeyManagerService_UnwrapDEK_FullMethodName, kas, codes.PermissionDenied},
+		{"certificate name matches case-insensitively", withPeer(certFor("Key-Access")), KeyManagerService_UnwrapDEK_FullMethodName, kas, codes.OK},
 		{"certificate without the service token is denied", withPeer(verified), KeyManagerService_UnwrapDEK_FullMethodName, admin, codes.PermissionDenied},
 		{"admin needs no certificate for admin methods", context.Background(), KeyManagerService_RotateKey_FullMethodName, admin, codes.OK},
 	}
 
-	interceptor := AuthzInterceptor([]string{"ztward-key-access"}, true)
+	interceptor := AuthzInterceptor([]string{"ztward-key-access"}, true, []string{"key-access"})
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			ctx := context.WithValue(tt.ctx, "user_claims", tt.claims)
@@ -109,5 +114,16 @@ func TestAuthzInterceptor_DEKServiceNeedsClientCert(t *testing.T) {
 				t.Fatalf("code = %v, want %v (err: %v)", got, tt.want, err)
 			}
 		})
+	}
+}
+
+// A wildcard certificate covers every service in the namespace, so it must
+// not stand in for key-access.
+func TestHasVerifiedClientCert_RejectsWildcard(t *testing.T) {
+	ctx := peer.NewContext(context.Background(), &peer.Peer{AuthInfo: credentials.TLSInfo{State: tls.ConnectionState{
+		VerifiedChains: [][]*x509.Certificate{{{DNSNames: []string{"*.ztward.svc"}}}},
+	}}})
+	if hasVerifiedClientCert(ctx, []string{"key-access.ztward.svc"}) {
+		t.Fatal("wildcard certificate was accepted")
 	}
 }

@@ -1382,5 +1382,15 @@ func TestValidate_UnboundPolicyRefusedInProduction(t *testing.T) {
 	}
 	if err := validateConfig(cfg); err == nil || !strings.Contains(err.Error(), "allow_unbound_policy") {
 		t.Errorf("validateConfig() = %v, want an allow_unbound_policy error", err)
+}
+  
+func TestValidate_DEKClientCertNamesRequiredInProduction(t *testing.T) {
+	cfg := &Config{
+		Service: ServiceConfig{Name: "key-manager", Environment: "production"},
+		Server:  ServerConfig{Port: 8080, TLS: TLSConfig{Enabled: true, ClientCAFile: "ca.crt"}},
+		OIDC:    OIDCConfig{TrustedDEKClientCert: true},
+	}
+	if err := validateConfig(cfg); err == nil || !strings.Contains(err.Error(), "trusted_dek_client_cert_names") {
+		t.Errorf("validateConfig() = %v, want a trusted_dek_client_cert_names error", err)
 	}
 }

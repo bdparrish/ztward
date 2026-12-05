@@ -87,6 +87,8 @@ data:
         - {{ default "ztward-key-access" .Values.keyAccess.config.oidc.clientID | quote }}
       {{- if .Values.keyManager.tls.secretName }}
       trusted_dek_client_cert: true
+      trusted_dek_client_cert_names:
+        - {{ default (include "ztward.keyAccess.serviceName" .) .Values.keyAccess.keyManagerClientTLS.dnsName | quote }}
       {{- end }}
       client_secret: {{ .Values.keyManager.config.oidcClientSecret }}
       scopes:

@@ -127,7 +127,7 @@ func main() {
 		os.Exit(1)
 	}
 	unaryInterceptors = append(unaryInterceptors, keyManagerServer.GetAuthService().AuthInterceptor())
-	unaryInterceptors = append(unaryInterceptors, keyManager.AuthzInterceptor(cfg.OIDC.TrustedDEKClients, cfg.OIDC.TrustedDEKClientCert))
+	unaryInterceptors = append(unaryInterceptors, keyManager.AuthzInterceptor(cfg.OIDC.TrustedDEKClients, cfg.OIDC.TrustedDEKClientCert, cfg.OIDC.TrustedDEKClientCertNames))
 
 	grpcServerOpts := []grpc.ServerOption{
 		grpc.ChainUnaryInterceptor(unaryInterceptors...),
