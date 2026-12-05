@@ -151,6 +151,10 @@ type OIDCConfig struct {
 	// TrustedDEKClientCert makes key-manager also require a verified TLS client
 	// certificate (signed by server.tls.client_ca_file) from those clients.
 	TrustedDEKClientCert bool `mapstructure:"trusted_dek_client_cert"`
+	// TrustedDEKClientCertNames are the DNS names that certificate must be
+	// issued for. Required in production: without them any certificate from
+	// the client CA is accepted.
+	TrustedDEKClientCertNames []string `mapstructure:"trusted_dek_client_cert_names"`
 }
 
 // ServicesConfig holds connection information for other services
@@ -471,6 +475,12 @@ func validateConfig(cfg *Config) error {
 
 	if cfg.OIDC.TrustedDEKClientCert && (!cfg.Server.TLS.Enabled || cfg.Server.TLS.ClientCAFile == "") {
 		return fmt.Errorf("oidc.trusted_dek_client_cert requires server.tls.enabled and server.tls.client_ca_file")
+	}
+	if slices.Contains(cfg.OIDC.TrustedDEKClientCertNames, "") {
+		return fmt.Errorf("oidc.trusted_dek_client_cert_names must not contain an empty name")
+	}
+	if cfg.OIDC.TrustedDEKClientCert && cfg.IsProduction() && len(cfg.OIDC.TrustedDEKClientCertNames) == 0 {
+		return fmt.Errorf("oidc.trusted_dek_client_cert_names is required with oidc.trusted_dek_client_cert when service.environment is %q", cfg.Service.Environment)
 	}
 
 	// mock_auth disables authentication entirely; it must never run in production.

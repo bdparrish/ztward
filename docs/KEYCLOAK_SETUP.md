@@ -248,9 +248,11 @@ Deployment notes:
   with `tls.crt`, `tls.key`, `ca.crt`; the certificate needs the key-manager
   service name as a DNS SAN) and `keyAccess.keyManagerClientTLS.secretName`
   (client certificate from the same CA). key-manager then serves TLS, and
-  Envoy and key-access verify it. Any certificate from that CA passes the
-  check, so issue these from a CA used only for this pair, not a
-  cluster-wide one.
+  Envoy and key-access verify it. The client certificate must also
+  be issued for a name in `oidc.trusted_dek_client_cert_names` (on Helm:
+  `keyAccess.keyManagerClientTLS.dnsName`, default the key-access service
+  name), so another service's certificate from the same CA is refused. The
+  names are required when `service.environment` is `production`.
 - gRPC reflection is registered only outside production.
 
 ## Security Considerations

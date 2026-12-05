@@ -90,6 +90,10 @@ oidc:
   # Also require a TLS client certificate signed by server.tls.client_ca_file
   # from those clients, so a leaked client secret alone cannot unwrap DEKs.
   trusted_dek_client_cert: true
+  # The certificate must be issued for one of these DNS names. Local dev shares
+  # one certificate between services; in production give key-access its own.
+  trusted_dek_client_cert_names:
+    - key-access
   redirect_url: http://localhost:8081/callback
   scopes:
     - openid
