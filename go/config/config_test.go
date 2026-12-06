@@ -176,6 +176,8 @@ func TestConfig_IsProduction(t *testing.T) {
 	}{
 		{"production", "production", true},
 		{"prod", "prod", true},
+		{"mixed case", "Production", true},
+		{"padded", " PROD ", true},
 		{"development", "development", false},
 		{"staging", "staging", false},
 		{"empty", "", false},
@@ -1369,6 +1371,17 @@ func TestValidate_DEKClientCertNeedsTLS(t *testing.T) {
 	}
 	if err := validateConfig(cfg); err == nil || !strings.Contains(err.Error(), "trusted_dek_client_cert") {
 		t.Errorf("validateConfig() = %v, want a trusted_dek_client_cert error", err)
+	}
+}
+
+func TestValidate_UnboundPolicyRefusedInProduction(t *testing.T) {
+	cfg := &Config{
+		Service:    ServiceConfig{Name: "key-manager", Environment: "production"},
+		Server:     ServerConfig{Port: 8080},
+		KeyManager: KeyManagerConfig{AllowUnboundPolicy: true},
+	}
+	if err := validateConfig(cfg); err == nil || !strings.Contains(err.Error(), "allow_unbound_policy") {
+		t.Errorf("validateConfig() = %v, want an allow_unbound_policy error", err)
 	}
 }
 

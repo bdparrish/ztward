@@ -39,7 +39,7 @@ func (m *mockKeyAccessClient) RequestDEK(ctx context.Context, req *ztward.DEKReq
 	}, nil
 }
 
-func (m *mockKeyAccessClient) UnwrapDEK(ctx context.Context, resource, clientKeyID, keyID string, wrappedDEK []byte, policy string) ([]byte, error) {
+func (m *mockKeyAccessClient) UnwrapDEK(ctx context.Context, resource, clientKeyID, keyID string, wrappedDEK []byte, policy, policyBinding string) ([]byte, error) {
 	if m.unwrapDEKFunc != nil {
 		return m.unwrapDEKFunc(ctx, resource, clientKeyID, keyID, wrappedDEK, policy)
 	}
@@ -840,7 +840,7 @@ func TestClient_unwrapDEK_EmptyResource(t *testing.T) {
 		ClientKeyID: "test-key-id",
 	}
 
-	_, err = client.unwrapDEK(ctx, opts, "test-kid", []byte("wrapped"), "policy")
+	_, err = client.unwrapDEK(ctx, opts, "test-kid", []byte("wrapped"), "policy", "binding")
 
 	if err == nil {
 		t.Error("unwrapDEK() with empty resource expected error, got nil")

@@ -3,6 +3,7 @@ package key_access
 import (
 	"bytes"
 	"context"
+	"crypto/hmac"
 	"crypto/rand"
 	"crypto/rsa"
 	"crypto/sha256"
@@ -396,6 +397,17 @@ func (m *mockKeyManagerServer) UnwrapDEK(ctx context.Context, req *keyManager.Un
 		return &keyManager.UnwrapDEKResponse{
 			AccessGranted: false,
 			AccessReason:  fmt.Sprintf("failed to decrypt DEK: %v", err),
+			Timestamp:     timestamppb.Now(),
+		}, nil
+	}
+
+	// Like the real key-manager: the policy must be the one bound to this DEK.
+	mac := hmac.New(sha256.New, dek)
+	mac.Write([]byte(req.GetPolicy()))
+	if req.GetPolicyBinding() != base64.StdEncoding.EncodeToString(mac.Sum(nil)) {
+		return &keyManager.UnwrapDEKResponse{
+			AccessGranted: false,
+			AccessReason:  "policy binding rejected",
 			Timestamp:     timestamppb.Now(),
 		}, nil
 	}
@@ -863,14 +875,36 @@ func TestServer_UnwrapDEK_HappyPath(t *testing.T) {
 		"role":               "user",
 	})
 	policy := mustMakePolicy(t, "document-service")
+	mac := hmac.New(sha256.New, dek)
+	mac.Write([]byte(policy))
+	binding := base64.StdEncoding.EncodeToString(mac.Sum(nil))
+
+	// The same wrapped DEK presented with a different policy must be refused:
+	// otherwise a caller could swap in a policy they happen to satisfy.
+	swapped, err := srv.UnwrapDEK(ctxWithBearerToken(token), &UnwrapDEKRequest{
+		Resource:      "document-service",
+		WrappedDek:    wrappedDEK,
+		KeyId:         serviceKeyID,
+		ClientKeyId:   clientKeyID,
+		Action:        "unwrap_dek",
+		Policy:        mustMakePolicy(t, "some-other-resource"),
+		PolicyBinding: binding,
+	})
+	if err != nil {
+		t.Fatalf("UnwrapDEK error = %v", err)
+	}
+	if swapped.AccessGranted {
+		t.Fatal("UnwrapDEK released the DEK under a policy it was not bound to")
+	}
 
 	resp, err := srv.UnwrapDEK(ctxWithBearerToken(token), &UnwrapDEKRequest{
-		Resource:    "document-service",
-		WrappedDek:  wrappedDEK,
-		KeyId:       serviceKeyID,
-		ClientKeyId: clientKeyID,
-		Action:      "unwrap_dek",
-		Policy:      policy,
+		Resource:      "document-service",
+		WrappedDek:    wrappedDEK,
+		KeyId:         serviceKeyID,
+		ClientKeyId:   clientKeyID,
+		Action:        "unwrap_dek",
+		Policy:        policy,
+		PolicyBinding: binding,
 	})
 	if err != nil {
 		t.Fatalf("UnwrapDEK error = %v", err)

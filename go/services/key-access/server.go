@@ -500,6 +500,10 @@ func (s *Server) UnwrapDEK(ctx context.Context, req *UnwrapDEKRequest) (resp *Un
 		KeyId:        req.KeyId,
 		Action:       req.Action,
 		Context:      req.Context,
+		// key-manager releases the DEK only if this policy, the one access
+		// was just evaluated against, is the policy bound to the DEK.
+		Policy:        req.Policy,
+		PolicyBinding: req.PolicyBinding,
 	})
 	if err != nil {
 		return s.createUnwrapDeniedResponse(req, fmt.Sprintf("Failed to unwrap DEK: %v", err)), nil

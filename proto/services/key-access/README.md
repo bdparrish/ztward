@@ -58,6 +58,10 @@ Unwraps a Data Encryption Key and returns it encrypted with the subject's public
 - `key_id`: The key ID used for wrapping
 - `action`: Action being performed (defaults to "unwrap_dek")
 - `context`: Additional context for ABAC evaluation
+- `policy`: The base64 ZTDF policy from the manifest; access is evaluated against it
+- `policy_binding`: The policy binding hash from the manifest's key access object (base64 of HMAC-SHA256 over the base64 policy string, keyed with the DEK). **Required.** After decrypting the DEK, key-manager recomputes the binding and refuses the unwrap if it does not match. Without this, anyone holding a wrapped DEK could present it with a policy of their own that they satisfy. Only someone who held the DEK when the file was created can produce a valid binding.
+
+Clients older than this check send no binding and are refused. For a migration window, `key_manager.allow_unbound_policy: true` on key-manager accepts requests without a binding (a binding that is present is always verified). It is refused when `service.environment` is `production`.
 
 **Response:**
 - `dek_for_subject`: The DEK encrypted with the subject's public key

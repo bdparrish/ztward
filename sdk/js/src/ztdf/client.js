@@ -22,6 +22,7 @@ import {
   calculatePayloadHash,
   calculatePolicyBinding,
   verifyPolicyBinding,
+  policyBindingHash,
   verifyPayloadHash,
 } from './crypto.js';
 import { base64ToBytes, bytesToBase64 } from '../utils/helpers.js';
@@ -408,6 +409,9 @@ export class ZtdfClient {
       action,
       context,
       policy: ztdfFile.manifest.encryptionInformation?.policy || '',
+      // The server releases the DEK only if this proves the policy is the
+      // one the DEK was created with.
+      policyBinding: policyBindingHash(keyAccess),
     });
 
     if (!response.accessGranted) {

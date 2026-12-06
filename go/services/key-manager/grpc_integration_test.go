@@ -101,13 +101,15 @@ func TestKeyManagerGRPC_RewrapAndUnwrap(t *testing.T) {
 			}
 
 			unwrapResp, err := client.UnwrapDEK(context.Background(), &UnwrapDEKRequest{
-				Subject:      "user123",
-				Resource:     "resource-" + tc.name,
-				EncryptedDek: rewrapResp.ServiceWrappedDek,
-				ClientKeyId:  clientKeyID,
-				KeyId:        serviceKeyID,
-				Action:       "unwrap_dek",
-				Context:      map[string]string{},
+				Subject:       "user123",
+				Resource:      "resource-" + tc.name,
+				EncryptedDek:  rewrapResp.ServiceWrappedDek,
+				ClientKeyId:   clientKeyID,
+				KeyId:         serviceKeyID,
+				Action:        "unwrap_dek",
+				Context:       map[string]string{},
+				Policy:        testPolicy,
+				PolicyBinding: testPolicyBinding(dek),
 			})
 			if err != nil {
 				t.Fatalf("UnwrapDEK failed: %v", err)

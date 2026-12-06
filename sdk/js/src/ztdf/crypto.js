@@ -328,3 +328,17 @@ function concatUint8Arrays(chunks) {
   }
   return result;
 }
+
+/**
+ * The policy binding hash stored in a manifest's key access object, in the
+ * form UnwrapDEK expects. Older manifests store it as a bare string.
+ * @param {{policyBinding?: string|{hash?: string}}} keyAccess - Key access object
+ * @returns {string} Base64 binding hash, or '' if the manifest has none
+ */
+export function policyBindingHash(keyAccess) {
+  const binding = keyAccess?.policyBinding;
+  if (!binding) {
+    return '';
+  }
+  return typeof binding === 'string' ? binding : binding.hash || '';
+}

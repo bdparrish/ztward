@@ -105,6 +105,10 @@ func NewServer(encryptionAlgo encryption.Algorithm, cfg *config.Config) (*Server
 
 	// Create DEK service with client key store (for subject public key lookups)
 	dekService := NewDEKUnwrappingService(keyStore, providerFactory, clientKeyStore, cfg.Security.FIPS.Enabled)
+	dekService.allowUnboundPolicy = cfg.KeyManager.AllowUnboundPolicy
+	if dekService.allowUnboundPolicy {
+		logger.Warn("key_manager.allow_unbound_policy is on: DEKs are released without verifying the policy binding when a client sends none")
+	}
 	logger.Info("DEK service initialized with client key store")
 
 	// Create auth service from config (nil only when OIDC is disabled, for tests)

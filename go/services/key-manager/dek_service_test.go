@@ -1,6 +1,7 @@
 package key_manager
 
 import (
+	"crypto/hmac"
 	"crypto/rand"
 	"crypto/rsa"
 	"crypto/sha256"
@@ -143,4 +144,45 @@ func TestDEKUnwrappingService_EncryptDEKForSubject_YubiKeyTouchRequiredUsesPlain
 	if envelope.DEK != base64.StdEncoding.EncodeToString(dek) {
 		t.Fatalf("unexpected envelope DEK payload")
 	}
+}
+
+func TestVerifyPolicyBinding(t *testing.T) {
+	dek := []byte("0123456789abcdef0123456789abcdef")
+	policy := "eyJ1dWlkIjoicCJ9"
+	mac := hmac.New(sha256.New, dek)
+	mac.Write([]byte(policy))
+	binding := base64.StdEncoding.EncodeToString(mac.Sum(nil))
+
+	tests := []struct {
+		name         string
+		policy       string
+		binding      string
+		allowUnbound bool
+		wantErr      bool
+	}{
+		{"matching binding", policy, binding, false, false},
+		{"policy swapped for another", "eyJ1dWlkIjoib3RoZXIifQ==", binding, false, true},
+		{"binding for another DEK", policy, base64.StdEncoding.EncodeToString(make([]byte, 32)), false, true},
+		{"binding that is not base64", policy, "%%%", false, true},
+		{"missing binding", policy, "", false, true},
+		{"missing binding with the migration opt-out", policy, "", true, false},
+		{"wrong binding is refused even with the opt-out", "eyJ1dWlkIjoib3RoZXIifQ==", binding, true, true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			err := verifyPolicyBinding(dek, tt.policy, tt.binding, tt.allowUnbound)
+			if (err != nil) != tt.wantErr {
+				t.Fatalf("verifyPolicyBinding() error = %v, wantErr %v", err, tt.wantErr)
+			}
+		})
+	}
+}
+
+const testPolicy = "eyJ1dWlkIjoicCJ9"
+
+// testPolicyBinding is the binding a client stores in the manifest for testPolicy.
+func testPolicyBinding(dek []byte) string {
+	mac := hmac.New(sha256.New, dek)
+	mac.Write([]byte(testPolicy))
+	return base64.StdEncoding.EncodeToString(mac.Sum(nil))
 }

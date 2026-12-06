@@ -111,5 +111,9 @@ observability:
     path: /metrics
 
 key_manager:
+  # Migration only: accept UnwrapDEK from clients that send no policy binding.
+  # With it on, a wrapped DEK can be unwrapped under a policy it was not
+  # created with. Refused in production.
+  # allow_unbound_policy: true
   seed_sample_data: false
   seed_data_path: /etc/ztward/key-manager-seed.yaml

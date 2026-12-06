@@ -307,7 +307,7 @@ func TestKeyAccessClient_UnwrapDEK(t *testing.T) {
 	defer cleanup()
 
 	ctx := context.Background()
-	dek, err := client.UnwrapDEK(ctx, "test-resource", "client-kid", "key-id", []byte("wrapped-dek"), "test-policy")
+	dek, err := client.UnwrapDEK(ctx, "test-resource", "client-kid", "key-id", []byte("wrapped-dek"), "test-policy", "test-binding")
 	if err != nil {
 		t.Fatalf("UnwrapDEK() error: %v", err)
 	}
@@ -323,7 +323,7 @@ func TestKeyAccessClient_UnwrapDEK_MissingResource(t *testing.T) {
 	defer cleanup()
 
 	ctx := context.Background()
-	_, err := client.UnwrapDEK(ctx, "", "client-kid", "key-id", []byte("wrapped-dek"), "test-policy")
+	_, err := client.UnwrapDEK(ctx, "", "client-kid", "key-id", []byte("wrapped-dek"), "test-policy", "test-binding")
 	if err != ErrResourceRequired {
 		t.Errorf("UnwrapDEK() with missing resource expected ErrResourceRequired, got: %v", err)
 	}
@@ -335,7 +335,7 @@ func TestKeyAccessClient_UnwrapDEK_EmptyWrappedDEK(t *testing.T) {
 	defer cleanup()
 
 	ctx := context.Background()
-	_, err := client.UnwrapDEK(ctx, "test-resource", "client-kid", "key-id", []byte{}, "test-policy")
+	_, err := client.UnwrapDEK(ctx, "test-resource", "client-kid", "key-id", []byte{}, "test-policy", "test-binding")
 	if err == nil {
 		t.Error("UnwrapDEK() with empty wrapped DEK expected error, got nil")
 	}
@@ -349,7 +349,7 @@ func TestKeyAccessClient_UnwrapDEK_AccessDenied(t *testing.T) {
 	defer cleanup()
 
 	ctx := context.Background()
-	_, err := client.UnwrapDEK(ctx, "test-resource", "client-kid", "key-id", []byte("wrapped-dek"), "test-policy")
+	_, err := client.UnwrapDEK(ctx, "test-resource", "client-kid", "key-id", []byte("wrapped-dek"), "test-policy", "test-binding")
 	if err == nil {
 		t.Error("UnwrapDEK() expected error for access denied, got nil")
 	}
@@ -363,7 +363,7 @@ func TestKeyAccessClient_UnwrapDEK_ServerError(t *testing.T) {
 	defer cleanup()
 
 	ctx := context.Background()
-	_, err := client.UnwrapDEK(ctx, "test-resource", "client-kid", "key-id", []byte("wrapped-dek"), "test-policy")
+	_, err := client.UnwrapDEK(ctx, "test-resource", "client-kid", "key-id", []byte("wrapped-dek"), "test-policy", "test-binding")
 	if err == nil {
 		t.Error("UnwrapDEK() expected error for server error, got nil")
 	}

@@ -220,6 +220,11 @@ message UnwrapDEKRequest {
   string client_key_id = 5;
   map<string, string> context = 6;
   string action = 7;
+  // The base64 ZTDF policy the caller was authorized against, and its
+  // binding: base64 of HMAC-SHA256(DEK, policy). The DEK is only released
+  // when the binding verifies against the decrypted DEK.
+  string policy = 8;
+  string policy_binding = 9;
 }
 
 // Unwrap DEK Response

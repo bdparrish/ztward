@@ -128,11 +128,13 @@ func TestUnwrapDEK_RejectsRevokedClientKey(t *testing.T) {
 
 	unwrap := func() *UnwrapDEKResponse {
 		resp, err := srv.dekService.UnwrapDEK(ctx, &UnwrapDEKRequest{
-			Subject:      "alice",
-			Resource:     "resource1",
-			KeyId:        created.Key.KeyId,
-			ClientKeyId:  "alice-key",
-			EncryptedDek: encryptedDEK,
+			Subject:       "alice",
+			Resource:      "resource1",
+			KeyId:         created.Key.KeyId,
+			ClientKeyId:   "alice-key",
+			EncryptedDek:  encryptedDEK,
+			Policy:        testPolicy,
+			PolicyBinding: testPolicyBinding([]byte("test-dek-32-bytes-padding-xyz123")),
 		})
 		if err != nil {
 			t.Fatalf("UnwrapDEK: %v", err)
