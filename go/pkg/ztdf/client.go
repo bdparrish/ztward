@@ -491,11 +491,10 @@ func (c *Client) Unwrap(ctx context.Context, tdo *models.TrustedDataObject, opts
 		}
 	}
 
-	// Step 5: Verify policy binding (if requested)
-	if opts.VerifyPolicy && kao.PolicyBinding != nil {
-		if err := VerifyPolicyBinding(dek, encInfo.Policy, kao.PolicyBinding.Hash); err != nil {
-			return nil, err
-		}
+	// Step 5: Verify policy binding. The manifest is unsigned, so a missing
+	// binding fails rather than skipping the check.
+	if err := VerifyPolicyBinding(dek, encInfo.Policy, kao.GetPolicyBinding().GetHash()); err != nil {
+		return nil, err
 	}
 
 	// Step 6: Decrypt payload
@@ -531,7 +530,7 @@ func (c *Client) Unwrap(ctx context.Context, tdo *models.TrustedDataObject, opts
 	}
 
 	var expectedRoot []byte
-	if opts.VerifyIntegrity && encInfo.IntegrityInformation.RootSignature != nil {
+	if encInfo.IntegrityInformation.RootSignature != nil {
 		expectedRoot, err = base64.StdEncoding.DecodeString(encInfo.IntegrityInformation.RootSignature.Sig)
 		if err != nil {
 			return nil, &models.Error{
@@ -542,7 +541,7 @@ func (c *Client) Unwrap(ctx context.Context, tdo *models.TrustedDataObject, opts
 		}
 	}
 
-	plaintext, err := decryptPayloadWithSegments(tdo.Payload.Data, dek, iv, encInfo.IntegrityInformation.Segments, expectedRoot)
+	plaintext, err := decryptPayloadWithSegments(tdo.Payload.Data, dek, iv, encInfo.IntegrityInformation.Segments, expectedRoot, opts.AllowUnkeyedIntegrity)
 	if err != nil {
 		return nil, err
 	}
@@ -798,7 +797,7 @@ func (c *Client) createManifest(wrappedDEK []byte, keyID, policyBase64, policyBi
 	}
 
 	rootSignature := &models.EncryptionInformation_IntegrityInformation_RootSignature{
-		Alg: defaultSegmentHashAlg,
+		Alg: "HS256",
 		Sig: base64.StdEncoding.EncodeToString(encResult.PayloadHash),
 	}
 

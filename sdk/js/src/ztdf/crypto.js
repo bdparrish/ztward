@@ -124,10 +124,20 @@ export async function decryptPayload(ciphertext, dek, iv) {
  * @param {Uint8Array} dek - Data encryption key
  * @param {Uint8Array} baseNonce - Base nonce from the manifest
  * @param {Array} segments - IntegrityInformation segments describing each chunk
- * @param {string} [expectedRootHashBase64] - Optional root hash (base64) to verify
+ * @param {string} [expectedRootSignatureBase64] - Root signature (base64): HMAC-SHA256 over the
+ *   SHA-256 of the ciphertext, keyed with the DEK
+ * @param {boolean} [allowUnkeyed=false] - Accept the bare hash, or no signature, as older
+ *   writers produced. Such a file can be truncated without detection.
  * @returns {Promise<Uint8Array>} Decrypted plaintext
  */
-export async function decryptSegmentedPayload(payload, dek, baseNonce, segments, expectedRootHashBase64) {
+// Authenticated with every segment. The manifest is unsigned, so without it one
+// segment could be presented as a whole single-blob payload (its nonce becomes
+// the IV) and would open with a valid tag.
+const SEGMENT_AAD = new TextEncoder().encode('ztdf-segment-v1');
+// Separates the root signature from the policy binding, also an HMAC under the DEK.
+const ROOT_SIGNATURE_LABEL = new TextEncoder().encode('ztdf-root-v1');
+
+export async function decryptSegmentedPayload(payload, dek, baseNonce, segments, expectedRootSignatureBase64, allowUnkeyed = false) {
   if (!segments || segments.length === 0) {
     throw new EncryptionError('decrypt', 'Missing integrity segments for segmented payload');
   }
@@ -171,15 +181,20 @@ export async function decryptSegmentedPayload(payload, dek, baseNonce, segments,
     let chunkPlaintext;
     try {
       chunkPlaintext = await crypto.subtle.decrypt(
-        {
-          name: 'AES-GCM',
-          iv: nonce,
-        },
+        { name: 'AES-GCM', iv: nonce, additionalData: SEGMENT_AAD },
         key,
         chunkCipher
       );
     } catch (error) {
-      throw new EncryptionError('decrypt', `Failed to decrypt payload segment ${i}`, error);
+      if (!allowUnkeyed) {
+        throw new EncryptionError('decrypt', `Failed to decrypt payload segment ${i}`, error);
+      }
+      // Older writers sealed segments without the label.
+      try {
+        chunkPlaintext = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: nonce }, key, chunkCipher);
+      } catch (legacyError) {
+        throw new EncryptionError('decrypt', `Failed to decrypt payload segment ${i}`, legacyError);
+      }
     }
 
     plaintextChunks.push(new Uint8Array(chunkPlaintext));
@@ -189,11 +204,15 @@ export async function decryptSegmentedPayload(payload, dek, baseNonce, segments,
     throw new EncryptionError('decrypt', 'Encrypted payload contains extra data beyond declared segments');
   }
 
-  if (expectedRootHashBase64) {
-    const expectedRoot = base64ToBytes(expectedRootHashBase64);
-    const actualRoot = await sha256(payload);
-    if (!buffersEqual(actualRoot, expectedRoot)) {
-      throw new EncryptionError('decrypt', 'Payload integrity verification failed');
+  // Segment tags stop a segment being changed or moved, but not trailing
+  // segments being dropped from both payload and manifest; only a signature
+  // keyed with the DEK catches that.
+  const expectedRoot = expectedRootSignatureBase64 ? base64ToBytes(expectedRootSignatureBase64) : new Uint8Array(0);
+  const actualRoot = await sha256(payload);
+  if (!buffersEqual(await hmacSHA256(dek, concatUint8Arrays([ROOT_SIGNATURE_LABEL, actualRoot])), expectedRoot)) {
+    const unkeyed = expectedRoot.length === 0 || buffersEqual(actualRoot, expectedRoot);
+    if (!allowUnkeyed || !unkeyed) {
+      throw new EncryptionError('decrypt', 'Payload root signature verification failed');
     }
   }
 
@@ -292,8 +311,12 @@ export async function calculatePolicyBinding(dek, policyBase64) {
  * @returns {Promise<boolean>} True if binding is valid
  */
 export async function verifyPolicyBinding(dek, policyBase64, expectedBindingBase64) {
-  const actualBinding = await calculatePolicyBinding(dek, policyBase64);
-  return actualBinding === expectedBindingBase64;
+  if (!expectedBindingBase64) {
+    return false; // the manifest is unsigned: a missing binding is a failure, not a skip
+  }
+  const actualBinding = await calculatePolicyBinding(dek, policyBase64 || '');
+  const enc = new TextEncoder();
+  return buffersEqual(enc.encode(actualBinding), enc.encode(expectedBindingBase64));
 }
 
 function deriveChunkNonce(baseNonce, chunkIndex) {

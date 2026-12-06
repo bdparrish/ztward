@@ -177,6 +177,11 @@ func TestVerifyPolicyBinding(t *testing.T) {
 	if err := VerifyPolicyBinding(dek, policy, "wronghash"); err == nil {
 		t.Error("VerifyPolicyBinding() with wrong hash should fail")
 	}
+
+	// Unwrap passes "" when the manifest has no binding; that must not verify.
+	if err := VerifyPolicyBinding(dek, policy, ""); err == nil {
+		t.Error("VerifyPolicyBinding() with a missing hash should fail")
+	}
 }
 
 // TestCalculateVerifyPayloadHash verifies hash round-trip.

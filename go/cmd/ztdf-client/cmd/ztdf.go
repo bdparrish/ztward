@@ -122,12 +122,11 @@ func (z *ZTDFCreator) CreateZTDFStream(ctx context.Context, reader io.Reader, re
 }
 
 // UnwrapZTDF decrypts a ZTDF and returns the plaintext
-func (z *ZTDFCreator) UnwrapZTDF(ctx context.Context, tdo *models.TrustedDataObject, resource string) ([]byte, error) {
+func (z *ZTDFCreator) UnwrapZTDF(ctx context.Context, tdo *models.TrustedDataObject, resource string, allowUnkeyedIntegrity bool) ([]byte, error) {
 	// Configure unwrap options
 	opts := &models.UnwrapOptions{
-		Resource:        resource,
-		VerifyIntegrity: true,
-		VerifyPolicy:    true,
+		Resource:              resource,
+		AllowUnkeyedIntegrity: allowUnkeyedIntegrity,
 		Context: map[string]string{
 			"action": "unwrap_dek",
 		},

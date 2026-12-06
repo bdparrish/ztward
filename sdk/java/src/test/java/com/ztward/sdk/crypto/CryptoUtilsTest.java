@@ -88,7 +88,8 @@ class CryptoUtilsTest {
                 dek,
                 baseNonce,
                 segments,
-                expectedRoot
+                expectedRoot,
+                true // the bare hash older writers stored
         );
 
         ByteArrayOutputStream concatenated = new ByteArrayOutputStream();
@@ -110,6 +111,9 @@ class CryptoUtilsTest {
                 Base64.getEncoder().encodeToString(binding)
         );
         assertThat(valid).isTrue();
+        // unwrap passes null when the manifest has no binding; that must not verify
+        assertThat(CryptoUtils.verifyPolicyBinding(dek, policyBase64, null)).isFalse();
+        assertThat(CryptoUtils.verifyPolicyBinding(dek, null, "")).isFalse();
     }
 
     @Test
@@ -134,5 +138,51 @@ class CryptoUtilsTest {
         buffer.position(nonce.length - 4);
         buffer.putInt(index);
         return nonce;
+    }
+
+    // A three-segment file written by the Go client ("abc", one byte per segment).
+    @Test
+    void keyedRootSignatureDetectsTruncation() throws Exception {
+        byte[] dek = new byte[32];
+        java.util.Arrays.fill(dek, (byte) 7);
+        byte[] nonce = Base64.getDecoder().decode("bURWkPmbflOlN7F1");
+        byte[] payload = Base64.getDecoder().decode(
+                "PKU2h4oNFwitH1UwNjuFdAQaKWti7rH3kuaU2hqIAua4zCKGhqO0iTB9SGA4jKwIo6zV");
+        byte[] root = Base64.getDecoder().decode("hycP1EOq5L0q38R0z+JnHjczFOHQyFfrbCiYJ7NAND8=");
+        List<com.ztward.sdk.ztdf.IntegritySegment> segments = new ArrayList<>();
+        for (String hash : List.of(
+                "s7uquOWqIL1IA75aBAvpusGeQn1+UPEHuUI5zccCQJ0=",
+                "ZXUY9e/eWgcv6MvmUKJKw8+CSzM4mGLPPD253S3kqFo=",
+                "SfypDsCTeQcuTwULl28rIRelG8DyV+zVh1DIgw7rUhU=")) {
+            segments.add(new com.ztward.sdk.ztdf.IntegritySegment(hash, 1, 17));
+        }
+
+        assertThat(CryptoUtils.decryptSegmentedPayload(payload, dek, nonce, segments, root))
+                .isEqualTo("abc".getBytes(StandardCharsets.UTF_8));
+
+        // Two segments kept; the attacker can recompute an unkeyed hash but not the keyed one.
+        byte[] cut = java.util.Arrays.copyOf(payload, 34);
+        byte[] forged = MessageDigest.getInstance("SHA-256").digest(cut);
+        for (byte[] sig : new byte[][]{root, forged, null}) {
+            org.assertj.core.api.Assertions.assertThatThrownBy(() ->
+                    CryptoUtils.decryptSegmentedPayload(cut, dek, nonce, segments.subList(0, 2), sig)
+            ).hasMessageContaining("root signature");
+        }
+
+        // The manifest is unsigned: an attacker can relabel the file as a single blob and offer the
+        // first segment with its nonce as the IV.
+        byte[] firstNonce = java.util.Arrays.copyOf(nonce, 12);
+        java.util.Arrays.fill(firstNonce, 8, 12, (byte) 0);
+        org.assertj.core.api.Assertions.assertThatThrownBy(() ->
+                CryptoUtils.decryptPayload(java.util.Arrays.copyOf(payload, 17), dek, firstNonce)
+        ).isInstanceOf(RuntimeException.class);
+
+        // Files from before the change open only with the opt-in.
+        byte[] whole = MessageDigest.getInstance("SHA-256").digest(payload);
+        org.assertj.core.api.Assertions.assertThatThrownBy(() ->
+                CryptoUtils.decryptSegmentedPayload(payload, dek, nonce, segments, whole)
+        ).hasMessageContaining("root signature");
+        assertThat(CryptoUtils.decryptSegmentedPayload(payload, dek, nonce, segments, whole, true))
+                .isEqualTo("abc".getBytes(StandardCharsets.UTF_8));
     }
 }

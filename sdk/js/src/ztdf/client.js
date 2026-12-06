@@ -166,6 +166,8 @@ export class ZtdfClient {
    * @param {string} [options.resource] - Resource identifier (defaults to filename)
    * @param {string} [options.action='decrypt'] - Action being performed
    * @param {Object<string,string>} [options.context={}] - Additional context attributes
+   * @param {boolean} [options.allowUnkeyedIntegrity=false] - Open a segmented file written before the
+   *   root signature was keyed with the DEK (truncation is not detected)
    * @returns {Promise<Object>} Decrypted file information
    * @returns {Uint8Array} return.content - Decrypted file content
    * @returns {string} [return.filename] - Original filename
@@ -205,20 +207,17 @@ export class ZtdfClient {
     this._log('DEK unwrapped successfully');
     this._log('Decrypted DEK length:', unwrapResult.dek.length);
 
-    // Verify policy binding if present
-    if (parsed.manifest.policyBinding && parsed.manifest.policyBinding.length > 0) {
-      this._log('Verifying policy binding...');
-      const policyValid = await verifyPolicyBinding(
-        unwrapResult.dek,
-        parsed.manifest.policy || '',
-        parsed.manifest.policyBinding
-      );
-
-      if (!policyValid) {
-        throw new Error('Policy binding verification failed');
-      }
-      this._log('Policy binding verified');
+    // Verify policy binding; a manifest without one is rejected
+    const bindingInfo = parsed.manifest.encryptionInformation;
+    const policyValid = await verifyPolicyBinding(
+      unwrapResult.dek,
+      bindingInfo?.policy,
+      policyBindingHash(bindingInfo?.keyAccess?.[0])
+    );
+    if (!policyValid) {
+      throw new Error('Policy binding verification failed');
     }
+    this._log('Policy binding verified');
 
     // Prepare encryption metadata
     const encInfo = parsed.manifest.encryptionInformation;
@@ -249,15 +248,18 @@ export class ZtdfClient {
         unwrapResult.dek,
         baseNonce,
         segments,
-        integrityInfo?.rootSignature?.sig
+        integrityInfo?.rootSignature?.sig,
+        options.allowUnkeyedIntegrity === true
       );
     } else {
       this._log('Single-segment payload detected; decrypting directly');
       decrypted = await decryptPayload(parsed.payload, unwrapResult.dek, baseNonce);
 
-      if (parsed.manifest.payloadHash && parsed.manifest.payloadHash.length > 0) {
+      // The GCM tag already authenticates a single-segment payload; this checks
+      // the plaintext hash the writer recorded.
+      if (integrityInfo?.rootSignature?.sig) {
         this._log('Verifying payload integrity...');
-        const payloadHashBytes = base64ToBytes(parsed.manifest.payloadHash);
+        const payloadHashBytes = base64ToBytes(integrityInfo.rootSignature.sig);
         const hashValid = await verifyPayloadHash(decrypted, payloadHashBytes);
         if (!hashValid) {
           throw new Error('Payload integrity verification failed');

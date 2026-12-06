@@ -432,7 +432,7 @@ func TestClient_Unwrap_WithIntegrityVerification_Invalid(t *testing.T) {
 		t.Error("Unwrap() with invalid integrity expected error, got nil")
 	}
 
-	expectedErr := "payload hash mismatch"
+	expectedErr := "payload root signature mismatch"
 	if err != nil && !contains(err.Error(), expectedErr) {
 		t.Errorf("Unwrap() error = %v, want error containing %s", err, expectedErr)
 	}
@@ -477,22 +477,16 @@ func TestClient_Unwrap_WithIntegrityVerification_Disabled(t *testing.T) {
 	// Tamper with the integrity signature to make it invalid
 	tdo.Manifest.EncryptionInformation.IntegrityInformation.RootSignature.Sig = "aW52YWxpZC1oYXNo" // "invalid-hash" in base64
 
-	// Now unwrap with integrity verification DISABLED
+	// VerifyIntegrity is deprecated: leaving it false no longer skips the check.
 	unwrapOpts := &UnwrapOptions{
 		Resource:             "test-document",
 		ClientKeyID:          "mock-key-id",
 		ClientPrivateKeyPath: privateKeyPath,
-		VerifyIntegrity:      false, // Disable integrity verification
+		VerifyIntegrity:      false,
 	}
 
-	decrypted, err := client.Unwrap(ctx, tdo, unwrapOpts)
-	if err != nil {
-		t.Fatalf("Unwrap() with disabled integrity verification error: %v", err)
-	}
-
-	// Should succeed even with tampered signature since verification is disabled
-	if string(decrypted) != string(plaintext) {
-		t.Errorf("Unwrap() decrypted = %v, want %v", string(decrypted), string(plaintext))
+	if _, err := client.Unwrap(ctx, tdo, unwrapOpts); err == nil {
+		t.Fatal("Unwrap() accepted a tampered root signature")
 	}
 }
 

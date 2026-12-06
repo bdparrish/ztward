@@ -203,7 +203,7 @@ Decrypt a ZTDF file and extract the plaintext:
    - Re-encrypts the DEK for the subject (or returns plaintext for demo)
 4. **Verify Policy Binding**: HMAC verification ensures the policy wasn't tampered with
 5. **Decrypt Payload**: The encrypted payload is decrypted using AES-256-GCM with the DEK
-6. **Verify Integrity**: SHA-256 hash verification ensures payload wasn't modified
+6. **Verify Integrity**: each segment's GCM tag and a root signature keyed with the DEK ensure the payload wasn't modified or truncated. Files written before the root signature was keyed need `--allow-unkeyed-integrity`
 7. **Return Plaintext**: The decrypted plaintext is returned to the user
 
 ## ZTDF Structure

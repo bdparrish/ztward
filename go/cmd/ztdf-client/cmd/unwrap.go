@@ -9,8 +9,9 @@ import (
 )
 
 var (
-	printOutput bool
-	saveToFile  string
+	printOutput           bool
+	saveToFile            string
+	allowUnkeyedIntegrity bool
 )
 
 // unwrapCmd represents the unwrap command
@@ -30,6 +31,7 @@ func init() {
 	unwrapCmd.Flags().BoolVarP(&printOutput, "print", "p", true, "Print plaintext to stdout")
 	unwrapCmd.Flags().StringVarP(&saveToFile, "save", "s", "", "Save plaintext to file")
 	unwrapCmd.Flags().StringVarP(&resourceName, "resource", "r", "ztdf-resource", "Resource name for ABAC policy")
+	unwrapCmd.Flags().BoolVar(&allowUnkeyedIntegrity, "allow-unkeyed-integrity", false, "Open a file written before the root signature was keyed (truncation is not detected)")
 }
 
 func runUnwrap(cmd *cobra.Command, args []string) error {
@@ -76,7 +78,7 @@ func runUnwrap(cmd *cobra.Command, args []string) error {
 
 	// Unwrap ZTDF
 	ctx := context.Background()
-	plaintext, err := creator.UnwrapZTDF(ctx, tdo, resourceName)
+	plaintext, err := creator.UnwrapZTDF(ctx, tdo, resourceName, allowUnkeyedIntegrity)
 	if err != nil {
 		return fmt.Errorf("failed to unwrap ZTDF: %w", err)
 	}

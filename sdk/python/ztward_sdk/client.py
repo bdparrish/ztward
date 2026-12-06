@@ -123,7 +123,7 @@ class ZtwardClient:
                 raise
         raise APIError("failed to wrap payload after retrying key registration")
 
-    def unwrap(self, ztdf_blob: bytes) -> bytes:
+    def unwrap(self, ztdf_blob: bytes, allow_unkeyed_integrity: bool = False) -> bytes:
         self._ensure_ready()
         pair = self._ensure_active_key_pair()
         ztdf_file = load_ztdf(ztdf_blob)
@@ -171,6 +171,7 @@ class ZtwardClient:
                 iv,
                 segments,
                 root_hash,
+                allow_unkeyed_integrity,
             )
         else:
             plaintext = decrypt_payload(ztdf_file.payload, dek, iv)
@@ -179,13 +180,13 @@ class ZtwardClient:
                 if not verify_payload_hash(plaintext, expected_hash):
                     raise EncryptionError("payload integrity verification failed")
 
-        if entry.policy_binding and manifest.encryption_information.policy:
-            if not verify_policy_binding(
-                dek,
-                manifest.encryption_information.policy,
-                entry.policy_binding.hash,
-            ):
-                raise EncryptionError("policy binding verification failed")
+        # The manifest is unsigned: a missing binding fails rather than skipping the check.
+        if not verify_policy_binding(
+            dek,
+            manifest.encryption_information.policy or "",
+            entry.policy_binding.hash if entry.policy_binding else "",
+        ):
+            raise EncryptionError("policy binding verification failed")
 
         return plaintext
 

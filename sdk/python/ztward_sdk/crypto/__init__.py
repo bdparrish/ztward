@@ -118,10 +118,18 @@ def encrypt_payload(plaintext: bytes, dek: bytes, iv: bytes) -> PayloadEncryptio
     return PayloadEncryptionResult(ciphertext=ciphertext, iv=iv)
 
 
-def decrypt_payload(ciphertext: bytes, dek: bytes, iv: bytes) -> bytes:
+# Authenticated with every segment. The manifest is unsigned, so without it one
+# segment could be presented as a whole single-blob payload (its nonce becomes
+# the IV) and would open with a valid tag.
+SEGMENT_AAD = b"ztdf-segment-v1"
+# Separates the root signature from the policy binding, also an HMAC under the DEK.
+ROOT_SIGNATURE_LABEL = b"ztdf-root-v1"
+
+
+def decrypt_payload(ciphertext: bytes, dek: bytes, iv: bytes, aad: bytes | None = None) -> bytes:
     try:
         aesgcm = AESGCM(dek)
-        return aesgcm.decrypt(iv, ciphertext, None)
+        return aesgcm.decrypt(iv, ciphertext, aad)
     except crypto_exceptions.InvalidTag as exc:
         raise EncryptionError("AES-GCM integrity check failed") from exc
     except Exception as exc:
@@ -133,8 +141,17 @@ def decrypt_segmented_payload(
     dek: bytes,
     base_nonce: bytes,
     segments: Sequence["IntegritySegment"],
-    expected_root_hash: bytes | None,
+    expected_root_signature: bytes | None,
+    allow_unkeyed: bool = False,
 ) -> bytes:
+    """Decrypt a segmented payload and verify its root signature.
+
+    The signature is HMAC-SHA256 over the SHA-256 of the ciphertext, keyed with
+    the DEK. Segment tags stop a segment being changed or moved, but not
+    trailing segments being dropped from both payload and manifest.
+    allow_unkeyed accepts the bare hash, or no signature, as older writers
+    produced; such a file can be truncated without detection.
+    """
     if not segments:
         raise EncryptionError("integrity segments are required for segmented payloads")
 
@@ -156,14 +173,24 @@ def decrypt_segmented_payload(
                 raise EncryptionError(f"segment hash mismatch at index {index}")
 
         nonce = derive_chunk_nonce(base_nonce, index)
-        chunks.append(decrypt_payload(chunk, dek, nonce))
+        try:
+            chunks.append(decrypt_payload(chunk, dek, nonce, SEGMENT_AAD))
+        except EncryptionError:
+            if not allow_unkeyed:
+                raise
+            # Older writers sealed segments without the label.
+            chunks.append(decrypt_payload(chunk, dek, nonce))
         hasher.update(chunk)
 
     if offset != len(payload):
         raise EncryptionError("payload length mismatch with integrity segments")
 
-    if expected_root_hash and hasher.digest() != expected_root_hash:
-        raise EncryptionError("payload root hash mismatch")
+    root = hasher.digest()
+    expected = expected_root_signature or b""
+    if not hmac.compare_digest(hmac.new(dek, ROOT_SIGNATURE_LABEL + root, hashlib.sha256).digest(), expected):
+        unkeyed = not expected or hmac.compare_digest(root, expected)
+        if not (allow_unkeyed and unkeyed):
+            raise EncryptionError("payload root signature mismatch")
 
     return b"".join(chunks)
 
@@ -230,9 +257,8 @@ def decrypt_dek(ciphertext: bytes, private_key: rsa.RSAPrivateKey, fips_enabled:
 def derive_chunk_nonce(base_nonce: bytes, index: int) -> bytes:
     if len(base_nonce) < 4:
         return base_nonce
-    prefix = base_nonce[:-4]
-    counter = (int.from_bytes(base_nonce[-4:], "big") + index) & 0xFFFFFFFF
-    return prefix + counter.to_bytes(4, "big")
+    # The counter replaces the last four bytes, as the Go, JS and Java SDKs do.
+    return base_nonce[:-4] + index.to_bytes(4, "big")
 
 
 def load_private_key(pem_data: bytes) -> rsa.RSAPrivateKey:
