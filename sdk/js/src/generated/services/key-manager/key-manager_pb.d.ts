@@ -1586,6 +1586,14 @@ export declare class RewrapClientDEKRequest extends Message<RewrapClientDEKReque
    */
   resource: string;
 
+  /**
+   * The DEK already encrypted to the service key by the client. When set,
+   * client_wrapped_dek is ignored.
+   *
+   * @generated from field: bytes service_encrypted_dek = 6;
+   */
+  serviceEncryptedDek: Uint8Array;
+
   constructor(data?: PartialMessage<RewrapClientDEKRequest>);
 
   static readonly runtime: typeof proto3;

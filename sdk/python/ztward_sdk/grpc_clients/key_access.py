@@ -10,6 +10,7 @@ from typing import Dict, Optional
 import grpc
 
 from ..auth import TokenProvider
+from ..crypto import encrypt_dek_to_service_key
 from ..errors import ValidationError
 from ..proto.services.key_access import key_access_pb2, key_access_pb2_grpc
 from .base import call_metadata
@@ -18,7 +19,9 @@ from .base import call_metadata
 @dataclass
 class WrapDEKRequest:
     resource: str
-    client_wrapped_dek: bytes
+    # The plaintext DEK. It never leaves the process: wrap_dek encrypts it to
+    # the service key before sending.
+    dek: bytes
     action: str = "wrap"
     context: Dict[str, str] = field(default_factory=dict)
     policy: str = ""
@@ -27,8 +30,8 @@ class WrapDEKRequest:
     def validate(self) -> None:
         if not self.resource:
             raise ValidationError("resource is required for DEK wrapping")
-        if not self.client_wrapped_dek:
-            raise ValidationError("client_wrapped_dek cannot be empty")
+        if not self.dek:
+            raise ValidationError("dek cannot be empty")
         if not self.client_key_id:
             raise ValidationError("client_key_id is required")
 
@@ -58,9 +61,13 @@ class KeyAccessClient:
     def wrap_dek(self, request: WrapDEKRequest) -> WrapDEKResponse:
         request.validate()
         metadata = call_metadata(self._token_provider)
+        wrapping_key = self._stub.GetWrappingKey(key_access_pb2.GetWrappingKeyRequest(), metadata=metadata)
         proto_request = key_access_pb2.WrapDEKRequest(
             resource=request.resource,
-            dek=request.client_wrapped_dek,
+            encrypted_dek=encrypt_dek_to_service_key(
+                request.dek, wrapping_key.public_key_pem, wrapping_key.key_type
+            ),
+            key_id=wrapping_key.key_id,
             action=request.action or "wrap",
             context=request.context,
             policy=request.policy or "",

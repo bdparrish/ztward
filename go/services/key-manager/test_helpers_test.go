@@ -40,6 +40,8 @@ func newTestKeyManagerServerWithFIPS(t testing.TB, alg encryption.Algorithm, fip
 		dekService:      NewDEKUnwrappingService(keyStore, providerFactory, clientKeyStore, fipsEnabled),
 		integrityMgr:    NewKeyIntegrityManager(),
 		fipsEnabled:     fipsEnabled,
+		// Most existing tests exercise the legacy client wrap.
+		allowLegacyClientWrap: true,
 	}
 
 	return server

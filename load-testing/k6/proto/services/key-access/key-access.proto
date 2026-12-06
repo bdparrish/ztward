@@ -11,6 +11,10 @@ service KeyAccessService {
   // WrapDEK wraps a Data Encryption Key using the current encryption key
   rpc WrapDEK(WrapDEKRequest) returns (WrapDEKResponse);
 
+  // GetWrappingKey returns the public half of the service key a client must
+  // encrypt its DEK to before calling WrapDEK
+  rpc GetWrappingKey(GetWrappingKeyRequest) returns (GetWrappingKeyResponse);
+
   // UnwrapDEK unwraps a Data Encryption Key with ABAC verification
   rpc UnwrapDEK(UnwrapDEKRequest) returns (UnwrapDEKResponse);
 }
@@ -21,7 +25,10 @@ message WrapDEKRequest {
   // The resource the DEK will protect
   string resource = 1;
 
-  // The DEK encrypted with the user's private key
+  // Deprecated: the DEK "wrapped" with the client's private key. Anyone with
+  // the client's public key can reverse it, so it protects nothing. Refused
+  // unless key-manager sets key_manager.allow_legacy_client_wrap. Use
+  // encrypted_dek.
   bytes dek = 2;
 
   // The key ID to use for wrapping (optional, uses current key if not specified)
@@ -39,6 +46,29 @@ message WrapDEKRequest {
 
   // The client key ID referencing the registered public key
   string client_key_id = 7;
+
+  // The DEK encrypted to the service key named by key_id, whose public key
+  // comes from GetWrappingKey. RSA keys use RSA-OAEP with SHA-256 and no label.
+  // key_id is required with this field.
+  bytes encrypted_dek = 8;
+}
+
+// Request for the public key to encrypt a DEK to
+message GetWrappingKeyRequest {
+  // The service key to return (optional, the current key if not specified)
+  string key_id = 1;
+}
+
+// Response carrying the service key's public half
+message GetWrappingKeyResponse {
+  // The service key ID; send it as WrapDEKRequest.key_id
+  string key_id = 1;
+
+  // The public key, PEM encoded
+  string public_key_pem = 2;
+
+  // The key type, e.g. KEY_TYPE_RSA_2048
+  string key_type = 3;
 }
 
 // WrapDEKResponse represents the response from wrapping a DEK

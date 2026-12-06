@@ -28,14 +28,31 @@ The Key Access Service is a dedicated gRPC service that provides secure Data Enc
 
 ## API Endpoints
 
+### GetWrappingKey
+Returns the public half of the service key a client encrypts its DEK to before calling WrapDEK.
+
+**Request:**
+- `key_id`: Optional service key ID (the current key if omitted)
+
+**Response:**
+- `key_id`: The service key ID; send it as `WrapDEKRequest.key_id`
+- `public_key_pem`: The public key, PEM encoded
+- `key_type`: The key type, e.g. `KEY_TYPE_RSA_2048`
+
 ### WrapDEK
-Processes a Data Encryption Key that was encrypted with the subject's private key, decrypts it using the subject's public key, then re-encrypts it with the Key Manager's encryption key for secure storage.
+Checks that the caller may protect data under the given policy, then confirms with Key Manager that `encrypted_dek` is a DEK encrypted to the named service key. The DEK is encrypted on the client, so neither the network nor Key Access sees it.
+
+For an RSA service key, encrypt with RSA-OAEP, SHA-256 (hash and MGF1), no label. The Go client in this repository also supports ECC and ML-KEM service keys; the Go, JavaScript, Python and Java SDKs support RSA service keys only.
+
+The older `dek` field carried the DEK "wrapped" with the client's private key, which anyone holding the client's public key can reverse. It is refused unless Key Manager sets `key_manager.allow_legacy_client_wrap: true` (migration only, refused in production).
 
 **Request:**
 - `subject`: The subject requesting the wrap operation
 - `resource`: The resource the DEK will protect
-- `dek`: The DEK encrypted with the subject's private key
-- `key_id`: Optional key ID (not used for encryption, but tracked for auditing)
+- `encrypted_dek`: The DEK encrypted to the service key from GetWrappingKey
+- `key_id`: The service key the DEK was encrypted to (required with `encrypted_dek`)
+- `client_key_id`: The caller's registered client key
+- `dek`: Deprecated, see above
 - `action`: Action being performed (defaults to "wrap_dek")
 - `context`: Additional context for ABAC evaluation
 
@@ -138,17 +155,19 @@ The service can be configured with the following flags:
 conn, err := grpc.NewClient("localhost:50053", grpc.WithTransportCredentials(insecure.NewCredentials()))
 client := keyAccess.NewKeyAccessServiceClient(conn)
 
-// Generate a DEK and encrypt it with subject's private key
-// (In practice, the client would use their private key to encrypt the DEK)
+// Generate a DEK and encrypt it to the service key
 dek := make([]byte, 32)
 rand.Read(dek)
-// encryptedDEK := encryptWithPrivateKey(subjectPrivateKey, dek) // Client-side operation
+wrappingKey, err := client.GetWrappingKey(ctx, &keyAccess.GetWrappingKeyRequest{})
+encryptedDEK, err := keyManager.EncryptDEKToServiceKey(wrappingKey.PublicKeyPem, wrappingKey.KeyType, dek)
 
-// Wrap the DEK (service decrypts with subject's public key, then re-encrypts with Key Manager key)
+// Wrap the DEK (the caller is taken from the bearer token)
 wrapResp, err := client.WrapDEK(ctx, &keyAccess.WrapDEKRequest{
-    Subject:  "user123",
-    Resource: "document-service",
-    Dek:      encryptedDEK, // DEK encrypted with subject's private key
+    Resource:     "document-service",
+    EncryptedDek: encryptedDEK,
+    KeyId:        wrappingKey.KeyId,
+    ClientKeyId:  clientKeyID,
+    Policy:       policyBase64,
     Action:   "wrap_dek",
     Context: map[string]string{
         "department": "engineering",

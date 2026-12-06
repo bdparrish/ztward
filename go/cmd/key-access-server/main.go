@@ -190,6 +190,7 @@ func main() {
 		logger.Info("  - Metrics: %v", cfg.Observability.Metrics.Enabled)
 		logger.Info("  - Tracing: %v", cfg.Observability.Tracing.Enabled)
 		logger.Info("Available endpoints:")
+		logger.Info("  - GetWrappingKey")
 		logger.Info("  - WrapDEK")
 		logger.Info("  - UnwrapDEK")
 

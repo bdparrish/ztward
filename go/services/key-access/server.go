@@ -33,9 +33,11 @@ import (
 	"golang.org/x/oauth2"
 	"golang.org/x/oauth2/clientcredentials"
 	"google.golang.org/grpc"
+	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/credentials"
 	"google.golang.org/grpc/credentials/insecure"
 	"google.golang.org/grpc/metadata"
+	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
@@ -377,12 +379,18 @@ func (s *Server) WrapDEK(ctx context.Context, req *WrapDEKRequest) (resp *WrapDE
 		return s.createWrapDeniedResponse(req, fmt.Sprintf("Failed to load service key: %v", err)), nil
 	}
 
+	// The two forms are exclusive: never forward the legacy one alongside.
+	if len(req.EncryptedDek) > 0 {
+		req.Dek = nil
+	}
+
 	rewrapResp, err := s.rewrapClientDEK(ctx, &keyManager.RewrapClientDEKRequest{
-		Subject:          subject,
-		ClientKeyId:      req.ClientKeyId,
-		ClientWrappedDek: req.Dek,
-		ServiceKeyId:     keyID,
-		Resource:         req.Resource,
+		Subject:             subject,
+		ClientKeyId:         req.ClientKeyId,
+		ClientWrappedDek:    req.Dek,
+		ServiceEncryptedDek: req.EncryptedDek,
+		ServiceKeyId:        keyID,
+		Resource:            req.Resource,
 	})
 	if err != nil {
 		return s.createWrapDeniedResponse(req, fmt.Sprintf("Failed to rewrap DEK: %v", err)), nil
@@ -531,8 +539,11 @@ func (s *Server) validateWrapRequest(req *WrapDEKRequest) error {
 	if req.Resource == "" {
 		return fmt.Errorf("resource is required")
 	}
-	if len(req.Dek) == 0 {
-		return fmt.Errorf("DEK is required")
+	if len(req.EncryptedDek) == 0 && len(req.Dek) == 0 {
+		return fmt.Errorf("encrypted_dek is required")
+	}
+	if len(req.EncryptedDek) > 0 && req.KeyId == "" {
+		return fmt.Errorf("key_id is required with encrypted_dek: name the service key the DEK was encrypted to")
 	}
 	if req.ClientKeyId == "" {
 		return fmt.Errorf("client key ID is required")
@@ -649,6 +660,37 @@ func (s *Server) getCurrentActiveKeyID(ctx context.Context) (string, error) {
 	}
 
 	return "", fmt.Errorf("no active keys found")
+}
+
+// GetWrappingKey returns the public half of a service key, so a client can
+// encrypt its DEK to it and nothing readable travels in WrapDEK.
+func (s *Server) GetWrappingKey(ctx context.Context, req *GetWrappingKeyRequest) (*GetWrappingKeyResponse, error) {
+	keyID := req.GetKeyId()
+	if keyID == "" {
+		var err error
+		if keyID, err = s.getCurrentActiveKeyID(ctx); err != nil {
+			return nil, status.Errorf(codes.Unavailable, "no wrapping key available: %v", err)
+		}
+	}
+
+	svcCtx, err := s.asService(ctx)
+	if err != nil {
+		return nil, status.Errorf(codes.Unavailable, "failed to reach key manager: %v", err)
+	}
+	// ponytail: one key-manager call per request; clients cache the key. Add a
+	// PEM cache here if this shows up in wrap latency.
+	resp, err := s.keyManagerClient.GetKey(svcCtx, &keyManager.GetKeyRequest{KeyId: keyID, IncludePublicKey: true})
+	if err != nil || resp.GetKey() == nil {
+		return nil, status.Errorf(codes.NotFound, "wrapping key %q not found", keyID)
+	}
+	key := resp.GetKey()
+	if key.Status != keyManager.KeyStatus_KEY_STATUS_ACTIVE {
+		return nil, status.Errorf(codes.FailedPrecondition, "wrapping key %q is not active", keyID)
+	}
+	if s.fipsEnabled && !isFIPSKeyTypeAllowed(key.KeyType) {
+		return nil, status.Errorf(codes.FailedPrecondition, "service key type %s is not allowed in FIPS mode", key.KeyType)
+	}
+	return &GetWrappingKeyResponse{KeyId: key.KeyId, PublicKeyPem: key.PublicKeyPem, KeyType: key.KeyType.String()}, nil
 }
 
 func (s *Server) parsePublicKeyPEM(pemData string, keyType keyManager.KeyType) (crypto.PublicKey, error) {

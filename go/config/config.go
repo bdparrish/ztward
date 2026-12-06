@@ -250,6 +250,11 @@ type KeyManagerConfig struct {
 	// the hardware key. Off by default: the registration metadata that asks
 	// for it is chosen by the client.
 	AllowPlainClientEnvelope bool `mapstructure:"allow_plain_client_envelope"`
+	// AllowLegacyClientWrap accepts WrapDEK requests whose DEK is "wrapped"
+	// with the client's private key, a transformation anyone holding the
+	// public key can reverse. Migration only, for clients that do not yet
+	// encrypt the DEK to the service key. Refused in production.
+	AllowLegacyClientWrap bool `mapstructure:"allow_legacy_client_wrap"`
 	// Providers holds the settings for each key provider (software, hsm,
 	// smart_card, usb_token): device, PIN, reader backend, tool paths. They
 	// are applied once at startup. Requests cannot set them.
@@ -490,6 +495,10 @@ func validateConfig(cfg *Config) error {
 	// particular is what lets a caller ask key-manager to unwrap DEKs.
 	if cfg.IsProduction() && slices.Contains(devClientSecrets, cfg.OIDC.ClientSecret) {
 		return fmt.Errorf("oidc.client_secret is a published development default; set a real secret when service.environment is %q", cfg.Service.Environment)
+	}
+
+	if cfg.KeyManager.AllowLegacyClientWrap && cfg.IsProduction() {
+		return fmt.Errorf("key_manager.allow_legacy_client_wrap must not be set when service.environment is %q", cfg.Service.Environment)
 	}
 
 	if cfg.KeyManager.AllowUnboundPolicy && cfg.IsProduction() {

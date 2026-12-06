@@ -19,8 +19,9 @@ import (
 const _ = grpc.SupportPackageIsVersion9
 
 const (
-	KeyAccessService_WrapDEK_FullMethodName   = "/key_access.KeyAccessService/WrapDEK"
-	KeyAccessService_UnwrapDEK_FullMethodName = "/key_access.KeyAccessService/UnwrapDEK"
+	KeyAccessService_WrapDEK_FullMethodName        = "/key_access.KeyAccessService/WrapDEK"
+	KeyAccessService_GetWrappingKey_FullMethodName = "/key_access.KeyAccessService/GetWrappingKey"
+	KeyAccessService_UnwrapDEK_FullMethodName      = "/key_access.KeyAccessService/UnwrapDEK"
 )
 
 // KeyAccessServiceClient is the client API for KeyAccessService service.
@@ -31,6 +32,9 @@ const (
 type KeyAccessServiceClient interface {
 	// WrapDEK wraps a Data Encryption Key using the current encryption key
 	WrapDEK(ctx context.Context, in *WrapDEKRequest, opts ...grpc.CallOption) (*WrapDEKResponse, error)
+	// GetWrappingKey returns the public half of the service key a client must
+	// encrypt its DEK to before calling WrapDEK
+	GetWrappingKey(ctx context.Context, in *GetWrappingKeyRequest, opts ...grpc.CallOption) (*GetWrappingKeyResponse, error)
 	// UnwrapDEK unwraps a Data Encryption Key with ABAC verification
 	UnwrapDEK(ctx context.Context, in *UnwrapDEKRequest, opts ...grpc.CallOption) (*UnwrapDEKResponse, error)
 }
@@ -47,6 +51,16 @@ func (c *keyAccessServiceClient) WrapDEK(ctx context.Context, in *WrapDEKRequest
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(WrapDEKResponse)
 	err := c.cc.Invoke(ctx, KeyAccessService_WrapDEK_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *keyAccessServiceClient) GetWrappingKey(ctx context.Context, in *GetWrappingKeyRequest, opts ...grpc.CallOption) (*GetWrappingKeyResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(GetWrappingKeyResponse)
+	err := c.cc.Invoke(ctx, KeyAccessService_GetWrappingKey_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -71,6 +85,9 @@ func (c *keyAccessServiceClient) UnwrapDEK(ctx context.Context, in *UnwrapDEKReq
 type KeyAccessServiceServer interface {
 	// WrapDEK wraps a Data Encryption Key using the current encryption key
 	WrapDEK(context.Context, *WrapDEKRequest) (*WrapDEKResponse, error)
+	// GetWrappingKey returns the public half of the service key a client must
+	// encrypt its DEK to before calling WrapDEK
+	GetWrappingKey(context.Context, *GetWrappingKeyRequest) (*GetWrappingKeyResponse, error)
 	// UnwrapDEK unwraps a Data Encryption Key with ABAC verification
 	UnwrapDEK(context.Context, *UnwrapDEKRequest) (*UnwrapDEKResponse, error)
 	mustEmbedUnimplementedKeyAccessServiceServer()
@@ -85,6 +102,9 @@ type UnimplementedKeyAccessServiceServer struct{}
 
 func (UnimplementedKeyAccessServiceServer) WrapDEK(context.Context, *WrapDEKRequest) (*WrapDEKResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method WrapDEK not implemented")
+}
+func (UnimplementedKeyAccessServiceServer) GetWrappingKey(context.Context, *GetWrappingKeyRequest) (*GetWrappingKeyResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method GetWrappingKey not implemented")
 }
 func (UnimplementedKeyAccessServiceServer) UnwrapDEK(context.Context, *UnwrapDEKRequest) (*UnwrapDEKResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method UnwrapDEK not implemented")
@@ -128,6 +148,24 @@ func _KeyAccessService_WrapDEK_Handler(srv interface{}, ctx context.Context, dec
 	return interceptor(ctx, in, info, handler)
 }
 
+func _KeyAccessService_GetWrappingKey_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GetWrappingKeyRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(KeyAccessServiceServer).GetWrappingKey(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: KeyAccessService_GetWrappingKey_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(KeyAccessServiceServer).GetWrappingKey(ctx, req.(*GetWrappingKeyRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _KeyAccessService_UnwrapDEK_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(UnwrapDEKRequest)
 	if err := dec(in); err != nil {
@@ -156,6 +194,10 @@ var KeyAccessService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "WrapDEK",
 			Handler:    _KeyAccessService_WrapDEK_Handler,
+		},
+		{
+			MethodName: "GetWrappingKey",
+			Handler:    _KeyAccessService_GetWrappingKey_Handler,
 		},
 		{
 			MethodName: "UnwrapDEK",

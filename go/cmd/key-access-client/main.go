@@ -26,8 +26,8 @@ import (
 	"os"
 	"time"
 
-	"github.com/bdparrish/ztward/go/pkg/ztdf"
 	keyAccess "github.com/bdparrish/ztward/go/services/key-access"
+	keyManager "github.com/bdparrish/ztward/go/services/key-manager"
 
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials/insecure"
@@ -50,7 +50,8 @@ func main() {
 		log.Fatalf("client-key-id and client-key-file must be provided")
 	}
 
-	privateKey, err := loadRSAPrivateKey(*clientKeyPEM)
+	// Loaded only to fail early on a bad key file; wrapping no longer uses it.
+	_, err := loadRSAPrivateKey(*clientKeyPEM)
 	if err != nil {
 		log.Fatalf("failed to load client private key: %v", err)
 	}
@@ -83,17 +84,23 @@ func main() {
 		log.Fatalf("Failed to generate mock DEK: %v", err)
 	}
 
-	clientWrapped, err := ztdf.WrapDEKWithPrivateKey(privateKey, mockDEK)
+	// Encrypt the DEK to the service key, so only key-manager can read it.
+	wrappingKey, err := client.GetWrappingKey(ctx, &keyAccess.GetWrappingKeyRequest{})
 	if err != nil {
-		log.Fatalf("failed to wrap DEK with client key: %v", err)
+		log.Fatalf("failed to get the service wrapping key: %v", err)
+	}
+	encryptedDEK, err := keyManager.EncryptDEKToServiceKey(wrappingKey.PublicKeyPem, wrappingKey.KeyType, mockDEK)
+	if err != nil {
+		log.Fatalf("failed to encrypt DEK to the service key: %v", err)
 	}
 
 	wrapReq := &keyAccess.WrapDEKRequest{
-		Resource:    "test-resource",
-		Dek:         clientWrapped,
-		Action:      "wrap_dek",
-		ClientKeyId: *clientKeyID,
-		Policy:      *policyB64,
+		Resource:     "test-resource",
+		EncryptedDek: encryptedDEK,
+		KeyId:        wrappingKey.KeyId,
+		Action:       "wrap_dek",
+		ClientKeyId:  *clientKeyID,
+		Policy:       *policyB64,
 		Context: map[string]string{
 			"department":  "engineering",
 			"environment": "development",
@@ -147,17 +154,13 @@ func main() {
 	// Example 3: Test with unauthorized resource
 	log.Println("=== Testing WrapDEK with Unauthorized Resource ===")
 
-	unauthorizedWrapped, err := ztdf.WrapDEKWithPrivateKey(privateKey, mockDEK)
-	if err != nil {
-		log.Fatalf("failed to wrap DEK for unauthorized request: %v", err)
-	}
-
 	unauthorizedReq := &keyAccess.WrapDEKRequest{
-		Resource:    "secret-resource",
-		Dek:         unauthorizedWrapped,
-		Action:      "wrap_dek",
-		ClientKeyId: *clientKeyID,
-		Policy:      *policyB64,
+		Resource:     "secret-resource",
+		EncryptedDek: encryptedDEK,
+		KeyId:        wrappingKey.KeyId,
+		Action:       "wrap_dek",
+		ClientKeyId:  *clientKeyID,
+		Policy:       *policyB64,
 		Context: map[string]string{
 			"department": "unknown",
 		},
@@ -176,17 +179,13 @@ func main() {
 	if *runAdmin {
 		log.Println("Running admin example")
 
-		adminWrapped, err := ztdf.WrapDEKWithPrivateKey(privateKey, mockDEK)
-		if err != nil {
-			log.Fatalf("failed to wrap DEK for admin request: %v", err)
-		}
-
 		adminWrapReq := &keyAccess.WrapDEKRequest{
-			Resource:    "admin-resource",
-			Dek:         adminWrapped,
-			Action:      "wrap_dek",
-			ClientKeyId: *clientKeyID,
-			Policy:      *policyB64,
+			Resource:     "admin-resource",
+			EncryptedDek: encryptedDEK,
+			KeyId:        wrappingKey.KeyId,
+			Action:       "wrap_dek",
+			ClientKeyId:  *clientKeyID,
+			Policy:       *policyB64,
 			Context: map[string]string{
 				"role":        "admin",
 				"environment": "production",

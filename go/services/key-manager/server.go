@@ -29,6 +29,8 @@ type Server struct {
 	integrityMgr    *KeyIntegrityManager
 	authService     *auth.AuthService
 	fipsEnabled     bool
+	// allowLegacyClientWrap accepts RewrapClientDEK.client_wrapped_dek.
+	allowLegacyClientWrap bool
 }
 
 const (
@@ -118,6 +120,9 @@ func NewServer(encryptionAlgo encryption.Algorithm, cfg *config.Config) (*Server
 	if dekService.allowPlainEnvelope {
 		logger.Warn("key_manager.allow_plain_client_envelope is on: client keys registered as touch-required YubiKeys exchange DEKs unencrypted inside the TLS channel")
 	}
+	if cfg.KeyManager.AllowLegacyClientWrap {
+		logger.Warn("key_manager.allow_legacy_client_wrap is on: DEKs sent with the reversible client wrap are readable by anyone who can see the request")
+	}
 	logger.Info("DEK service initialized with client key store")
 
 	// Create auth service from config (nil only when OIDC is disabled, for tests)
@@ -130,14 +135,15 @@ func NewServer(encryptionAlgo encryption.Algorithm, cfg *config.Config) (*Server
 	integrityMgr := NewKeyIntegrityManager()
 
 	server := &Server{
-		keyStore:        keyStore,
-		providerFactory: providerFactory,
-		rotationManager: rotationManager,
-		dekService:      dekService,
-		clientKeyStore:  clientKeyStore,
-		integrityMgr:    integrityMgr,
-		authService:     authService,
-		fipsEnabled:     cfg.Security.FIPS.Enabled,
+		keyStore:              keyStore,
+		providerFactory:       providerFactory,
+		rotationManager:       rotationManager,
+		dekService:            dekService,
+		clientKeyStore:        clientKeyStore,
+		integrityMgr:          integrityMgr,
+		authService:           authService,
+		fipsEnabled:           cfg.Security.FIPS.Enabled,
+		allowLegacyClientWrap: cfg.KeyManager.AllowLegacyClientWrap,
 	}
 
 	// Start rotation manager
@@ -691,8 +697,8 @@ func (s *Server) RewrapClientDEK(ctx context.Context, req *RewrapClientDEKReques
 	if req.GetClientKeyId() == "" {
 		return nil, status.Error(codes.InvalidArgument, "client_key_id is required")
 	}
-	if len(req.GetClientWrappedDek()) == 0 {
-		return nil, status.Error(codes.InvalidArgument, "client_wrapped_dek is required")
+	if len(req.GetServiceEncryptedDek()) == 0 && len(req.GetClientWrappedDek()) == 0 {
+		return nil, status.Error(codes.InvalidArgument, "service_encrypted_dek is required")
 	}
 	if req.GetServiceKeyId() == "" {
 		return nil, status.Error(codes.InvalidArgument, "service_key_id is required")
@@ -702,6 +708,28 @@ func (s *Server) RewrapClientDEK(ctx context.Context, req *RewrapClientDEKReques
 	if err != nil {
 		return nil, status.Errorf(codes.InvalidArgument, "client key rejected: %v", err)
 	}
+
+	if blob := req.GetServiceEncryptedDek(); len(blob) > 0 {
+		if err := s.checkServiceEncryptedDEK(ctx, req.GetServiceKeyId(), blob); err != nil {
+			// One message for every cause: the detail would tell a caller
+			// whether a ciphertext of their choosing decrypted.
+			logger.Warn("service_encrypted_dek rejected - Subject: %s, ServiceKeyID: %s: %v", req.GetSubject(), req.GetServiceKeyId(), err)
+			return nil, status.Error(codes.InvalidArgument, "service_encrypted_dek rejected: it must be a DEK encrypted to an active service key")
+		}
+		return &RewrapClientDEKResponse{
+			ServiceWrappedDek: blob,
+			ServiceKeyId:      req.GetServiceKeyId(),
+			Timestamp:         timestamppb.Now(),
+		}, nil
+	}
+
+	// Everything below is the legacy path: the client's private-key "wrap"
+	// (and the YubiKey envelopes) can be reversed with the public key, so the
+	// DEK is only as private as the transport.
+	if !s.allowLegacyClientWrap {
+		return nil, status.Error(codes.FailedPrecondition, "client_wrapped_dek is no longer accepted: encrypt the DEK to the service key and send service_encrypted_dek (key_manager.allow_legacy_client_wrap re-enables it for migration)")
+	}
+	logger.Warn("DEK accepted with the legacy client wrap - Subject: %s, ClientKeyID: %s", req.GetSubject(), req.GetClientKeyId())
 
 	var plaintext []byte
 	if isYubiKeyClientKey(clientKey) {
