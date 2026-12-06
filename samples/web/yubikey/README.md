@@ -60,6 +60,7 @@ export YUBIKEY_WEB_SAMPLE_ADDR=":8099"
 
 ## Notes
 
+- Client keys registered as touch-required YubiKeys exchange DEKs with key-manager unencrypted inside TLS. Key-manager refuses that unless `key_manager.allow_plain_client_envelope: true` is set in its config. The same applies to `ztdf-client --yk-require-touch`.
 - This sample intentionally keeps YubiKey workflow on the client.
 - This sample uses WebAuthn touch as proof-of-user-presence and browser WebCrypto for encryption.
 - The sample writes a `.ztdf` ZIP container with a minimal manifest and encrypted payload.

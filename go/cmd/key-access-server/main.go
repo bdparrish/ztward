@@ -5,6 +5,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"github.com/bdparrish/ztward/go/pkg/grpcutil"
 	"net"
 	"net/http"
 	_ "net/http/pprof"
@@ -131,6 +132,8 @@ func main() {
 
 	// Create gRPC server with auth, observability, and rate limiting interceptors
 	var unaryInterceptors []grpc.UnaryServerInterceptor
+	// First, so a panic anywhere below becomes an error instead of an outage.
+	unaryInterceptors = append(unaryInterceptors, grpcutil.RecoveryInterceptor())
 	unaryInterceptors = append(unaryInterceptors, licenseEnforcer.UnaryServerInterceptor())
 	unaryInterceptors = append(unaryInterceptors, rateLimiter.UnaryServerInterceptor())
 
@@ -145,6 +148,7 @@ func main() {
 		grpc.StatsHandler(otelgrpc.NewServerHandler()),
 		grpc.ChainUnaryInterceptor(unaryInterceptors...),
 		grpc.ChainStreamInterceptor(
+			grpcutil.RecoveryStreamInterceptor(),
 			licenseEnforcer.StreamServerInterceptor(),
 			rateLimiter.StreamServerInterceptor(),
 		),

@@ -131,14 +131,17 @@ func TestServer_RewrapClientDEK_SmartCardRoundTrip(t *testing.T) {
 	server := newTestKeyManagerServerWithFIPS(t, encryption.RSA2048, true)
 	ctx := context.Background()
 
+	// The device and PIN are server configuration, not request input.
+	if err := configureProviders(server.providerFactory, map[string]map[string]string{
+		"smart_card": {"device_id": "mock-device-1", "pin": "1234"},
+	}); err != nil {
+		t.Fatalf("configureProviders failed: %v", err)
+	}
+
 	createResp, err := server.CreateKey(ctx, &CreateKeyRequest{
 		Name:         "smartcard-service-key",
 		KeyType:      KeyType_KEY_TYPE_RSA_2048,
 		ProviderType: KeyProviderType_KEY_PROVIDER_TYPE_SMART_CARD,
-		ProviderConfig: map[string]string{
-			"device_id": "mock-device-1",
-			"pin":       "1234",
-		},
 	})
 	if err != nil {
 		t.Fatalf("CreateKey failed: %v", err)
@@ -396,13 +399,19 @@ func TestServer_RewrapClientDEK_YubiKeyPlainEnvelopeRequiresTouchMetadata(t *tes
 		t.Fatalf("failed to register touch-required client key: %v", err)
 	}
 
-	rewrapResp, err := server.RewrapClientDEK(ctx, &RewrapClientDEKRequest{
+	touchReq := &RewrapClientDEKRequest{
 		Subject:          "subject-1",
 		ClientKeyId:      "client-key-yubikey-touch",
 		ClientWrappedDek: dekPlaintext,
 		ServiceKeyId:     createResp.Key.KeyId,
 		Resource:         "document-service",
-	})
+	}
+	if _, err := server.RewrapClientDEK(ctx, touchReq); err == nil {
+		t.Fatalf("plain envelope accepted without key_manager.allow_plain_client_envelope")
+	}
+	server.dekService.allowPlainEnvelope = true
+
+	rewrapResp, err := server.RewrapClientDEK(ctx, touchReq)
 	if err != nil {
 		t.Fatalf("RewrapClientDEK for touch-required key failed: %v", err)
 	}

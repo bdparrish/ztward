@@ -244,6 +244,16 @@ type KeyManagerConfig struct {
 	// it on, a wrapped DEK can be unwrapped under a policy it was not created
 	// with. Refused in production.
 	AllowUnboundPolicy bool `mapstructure:"allow_unbound_policy"`
+	// AllowPlainClientEnvelope lets a client key registered as a
+	// touch-required YubiKey send and receive DEKs unencrypted (protected only
+	// by TLS), for clients such as the WebAuthn sample that cannot decrypt with
+	// the hardware key. Off by default: the registration metadata that asks
+	// for it is chosen by the client.
+	AllowPlainClientEnvelope bool `mapstructure:"allow_plain_client_envelope"`
+	// Providers holds the settings for each key provider (software, hsm,
+	// smart_card, usb_token): device, PIN, reader backend, tool paths. They
+	// are applied once at startup. Requests cannot set them.
+	Providers map[string]map[string]string `mapstructure:"providers"`
 }
 
 // ExternalKeysConfig controls how externally managed key pairs are loaded

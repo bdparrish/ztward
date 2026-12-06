@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"github.com/bdparrish/ztward/go/config"
+	"github.com/bdparrish/ztward/go/pkg/grpcutil"
 	"slices"
 	"time"
 
@@ -160,10 +161,7 @@ func (s *Server) GetEntitlements(ctx context.Context, req *GetEntitlementsReques
 		}
 	}
 
-	endIdx := startIdx + int(pageSize)
-	if endIdx > len(allEntitlements) {
-		endIdx = len(allEntitlements)
-	}
+	startIdx, endIdx := grpcutil.PageBounds(startIdx, int(pageSize), len(allEntitlements))
 
 	var entitlements []*Entitlement
 	var nextPageToken string
