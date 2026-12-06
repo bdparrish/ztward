@@ -140,6 +140,27 @@ public final class CryptoUtils {
         }
     }
 
+    /**
+     * Encrypts a DEK to the service key returned by GetWrappingKey: RSA-OAEP with SHA-256 and no label.
+     * ponytail: RSA service keys only; ECC and ML-KEM need the server's formats ported.
+     */
+    public static byte[] encryptDekToServiceKey(byte[] dek, String publicKeyPem, String keyType) {
+        if (keyType == null || !keyType.startsWith("KEY_TYPE_RSA_")) {
+            throw new CryptoException("encrypt", "Service key type " + keyType + " is not supported by this SDK (RSA only)", null);
+        }
+        try {
+            String body = publicKeyPem.replaceAll("-----[A-Z ]+-----", "").replaceAll("\\s", "");
+            java.security.PublicKey publicKey = java.security.KeyFactory.getInstance("RSA")
+                    .generatePublic(new java.security.spec.X509EncodedKeySpec(Base64.getDecoder().decode(body)));
+            Cipher cipher = Cipher.getInstance("RSA/ECB/OAEPPadding");
+            cipher.init(Cipher.ENCRYPT_MODE, publicKey,
+                    new OAEPParameterSpec("SHA-256", "MGF1", MGF1ParameterSpec.SHA256, PSource.PSpecified.DEFAULT));
+            return cipher.doFinal(dek);
+        } catch (GeneralSecurityException | IllegalArgumentException e) {
+            throw new CryptoException("encrypt", "Failed to encrypt DEK to the service key", e);
+        }
+    }
+
     public static byte[] decryptDek(byte[] encryptedDek, PrivateKey privateKey) {
         return decryptDek(encryptedDek, privateKey, false);
     }

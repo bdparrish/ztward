@@ -21,7 +21,10 @@ export declare class WrapDEKRequest extends Message<WrapDEKRequest> {
   resource: string;
 
   /**
-   * The DEK encrypted with the user's private key
+   * Deprecated: the DEK "wrapped" with the client's private key. Anyone with
+   * the client's public key can reverse it, so it protects nothing. Refused
+   * unless key-manager sets key_manager.allow_legacy_client_wrap. Use
+   * encrypted_dek.
    *
    * @generated from field: bytes dek = 2;
    */
@@ -63,6 +66,15 @@ export declare class WrapDEKRequest extends Message<WrapDEKRequest> {
    */
   clientKeyId: string;
 
+  /**
+   * The DEK encrypted to the service key named by key_id, whose public key
+   * comes from GetWrappingKey. RSA keys use RSA-OAEP with SHA-256 and no label.
+   * key_id is required with this field.
+   *
+   * @generated from field: bytes encrypted_dek = 8;
+   */
+  encryptedDek: Uint8Array;
+
   constructor(data?: PartialMessage<WrapDEKRequest>);
 
   static readonly runtime: typeof proto3;
@@ -76,6 +88,76 @@ export declare class WrapDEKRequest extends Message<WrapDEKRequest> {
   static fromJsonString(jsonString: string, options?: Partial<JsonReadOptions>): WrapDEKRequest;
 
   static equals(a: WrapDEKRequest | PlainMessage<WrapDEKRequest> | undefined, b: WrapDEKRequest | PlainMessage<WrapDEKRequest> | undefined): boolean;
+}
+
+/**
+ * Request for the public key to encrypt a DEK to
+ *
+ * @generated from message key_access.GetWrappingKeyRequest
+ */
+export declare class GetWrappingKeyRequest extends Message<GetWrappingKeyRequest> {
+  /**
+   * The service key to return (optional, the current key if not specified)
+   *
+   * @generated from field: string key_id = 1;
+   */
+  keyId: string;
+
+  constructor(data?: PartialMessage<GetWrappingKeyRequest>);
+
+  static readonly runtime: typeof proto3;
+  static readonly typeName = "key_access.GetWrappingKeyRequest";
+  static readonly fields: FieldList;
+
+  static fromBinary(bytes: Uint8Array, options?: Partial<BinaryReadOptions>): GetWrappingKeyRequest;
+
+  static fromJson(jsonValue: JsonValue, options?: Partial<JsonReadOptions>): GetWrappingKeyRequest;
+
+  static fromJsonString(jsonString: string, options?: Partial<JsonReadOptions>): GetWrappingKeyRequest;
+
+  static equals(a: GetWrappingKeyRequest | PlainMessage<GetWrappingKeyRequest> | undefined, b: GetWrappingKeyRequest | PlainMessage<GetWrappingKeyRequest> | undefined): boolean;
+}
+
+/**
+ * Response carrying the service key's public half
+ *
+ * @generated from message key_access.GetWrappingKeyResponse
+ */
+export declare class GetWrappingKeyResponse extends Message<GetWrappingKeyResponse> {
+  /**
+   * The service key ID; send it as WrapDEKRequest.key_id
+   *
+   * @generated from field: string key_id = 1;
+   */
+  keyId: string;
+
+  /**
+   * The public key, PEM encoded
+   *
+   * @generated from field: string public_key_pem = 2;
+   */
+  publicKeyPem: string;
+
+  /**
+   * The key type, e.g. KEY_TYPE_RSA_2048
+   *
+   * @generated from field: string key_type = 3;
+   */
+  keyType: string;
+
+  constructor(data?: PartialMessage<GetWrappingKeyResponse>);
+
+  static readonly runtime: typeof proto3;
+  static readonly typeName = "key_access.GetWrappingKeyResponse";
+  static readonly fields: FieldList;
+
+  static fromBinary(bytes: Uint8Array, options?: Partial<BinaryReadOptions>): GetWrappingKeyResponse;
+
+  static fromJson(jsonValue: JsonValue, options?: Partial<JsonReadOptions>): GetWrappingKeyResponse;
+
+  static fromJsonString(jsonString: string, options?: Partial<JsonReadOptions>): GetWrappingKeyResponse;
+
+  static equals(a: GetWrappingKeyResponse | PlainMessage<GetWrappingKeyResponse> | undefined, b: GetWrappingKeyResponse | PlainMessage<GetWrappingKeyResponse> | undefined): boolean;
 }
 
 /**

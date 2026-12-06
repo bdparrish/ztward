@@ -401,6 +401,9 @@ message RewrapClientDEKRequest {
   bytes client_wrapped_dek = 3;
   string service_key_id = 4;
   string resource = 5;
+  // The DEK already encrypted to the service key by the client. When set,
+  // client_wrapped_dek is ignored.
+  bytes service_encrypted_dek = 6;
 }
 
 // RewrapClientDEKResponse represents the rewrapped DEK for the service key

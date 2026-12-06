@@ -3,7 +3,7 @@
 /* eslint-disable */
 // @ts-nocheck
 
-import { UnwrapDEKRequest, UnwrapDEKResponse, WrapDEKRequest, WrapDEKResponse } from "./key-access_pb.js";
+import { GetWrappingKeyRequest, GetWrappingKeyResponse, UnwrapDEKRequest, UnwrapDEKResponse, WrapDEKRequest, WrapDEKResponse } from "./key-access_pb.js";
 import { MethodKind } from "@bufbuild/protobuf";
 
 /**
@@ -23,6 +23,18 @@ export const KeyAccessService = {
       name: "WrapDEK",
       I: WrapDEKRequest,
       O: WrapDEKResponse,
+      kind: MethodKind.Unary,
+    },
+    /**
+     * GetWrappingKey returns the public half of the service key a client must
+     * encrypt its DEK to before calling WrapDEK
+     *
+     * @generated from rpc key_access.KeyAccessService.GetWrappingKey
+     */
+    getWrappingKey: {
+      name: "GetWrappingKey",
+      I: GetWrappingKeyRequest,
+      O: GetWrappingKeyResponse,
       kind: MethodKind.Unary,
     },
     /**

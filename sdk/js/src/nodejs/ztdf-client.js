@@ -18,7 +18,7 @@ import {
   createHash,
   createCipheriv,
   createDecipheriv,
-  privateEncrypt,
+  publicEncrypt,
   constants as cryptoConstants,
   getFips,
   setFips,
@@ -551,12 +551,12 @@ export class ZtdfClient {
       ...normalizeStringMap(context),
     };
 
-    const clientWrappedDek = this.config.fipsEnabled
-      ? dek
-      : wrapDekWithPrivateKey(this.currentKeyPair.privateKey, dek);
+    // Encrypt the DEK to the service key, so only key-manager can read it.
+    const wrappingKey = await this.kasClient.getWrappingKey({});
     const response = await this.kasClient.wrapDEK({
       resource,
-      dek: clientWrappedDek,
+      encryptedDek: encryptDekToServiceKey(wrappingKey.publicKeyPem, wrappingKey.keyType, dek),
+      keyId: wrappingKey.keyId,
       action: 'encrypt',
       context: combinedContext,
       policy: policy || '',
@@ -902,16 +902,23 @@ async function streamToBuffer(stream) {
     stream.on('end', () => resolve(Buffer.concat(chunks)));
   });
 }
-function wrapDekWithPrivateKey(privateKeyPem, dek) {
-  const buffer = Buffer.isBuffer(dek) ? dek : Buffer.from(dek);
-  const wrapped = privateEncrypt(
+/**
+ * Encrypt a DEK to the service key from GetWrappingKey: RSA-OAEP, SHA-256, no label.
+ * ponytail: RSA service keys only; ECC and ML-KEM need the server's formats ported.
+ */
+export function encryptDekToServiceKey(publicKeyPem, keyType, dek) {
+  if (!String(keyType).startsWith('KEY_TYPE_RSA_')) {
+    throw new Error(`Service key type ${keyType} is not supported by this SDK (RSA only)`);
+  }
+  const encrypted = publicEncrypt(
     {
-      key: privateKeyPem,
-      padding: cryptoConstants.RSA_PKCS1_PADDING,
+      key: publicKeyPem,
+      padding: cryptoConstants.RSA_PKCS1_OAEP_PADDING,
+      oaepHash: 'sha256',
     },
-    buffer
+    Buffer.isBuffer(dek) ? dek : Buffer.from(dek)
   );
-  return new Uint8Array(wrapped);
+  return new Uint8Array(encrypted);
 }
 
 function ensureFipsMode() {

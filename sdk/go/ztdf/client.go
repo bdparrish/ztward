@@ -144,24 +144,8 @@ func (c *Client) wrapStream(ctx context.Context, reader io.Reader, opts *WrapOpt
 	if opts.ClientKeyID == "" {
 		return nil, fmt.Errorf("%s: %s", ErrMsgFailedToWrapDEK, "client key ID is required")
 	}
-	if opts.ClientPrivateKeyPath == "" {
-		return nil, fmt.Errorf("%s: %s", ErrMsgFailedToWrapDEK, "client private key path is required")
-	}
 
-	clientWrappedDEK := dek
-	if c.ztwardClient == nil || c.ztwardClient.Config() == nil || !c.ztwardClient.Config().IsFIPSMode() {
-		privateKey, err := GetRSAPrivateKeyFromFile(opts.ClientPrivateKeyPath)
-		if err != nil {
-			return nil, fmt.Errorf("%s: %w", ErrMsgFailedToWrapDEK, err)
-		}
-
-		clientWrappedDEK, err = WrapDEKWithRSAPrivateKey(privateKey, dek)
-		if err != nil {
-			return nil, fmt.Errorf("%s: %w", ErrMsgFailedToWrapDEK, err)
-		}
-	}
-
-	wrappedDEK, keyID, err := c.wrapDEK(ctx, opts.Resource, opts.ClientKeyID, clientWrappedDEK, dek, opts.ResourceAttributes, policyBase64, opts.Context)
+	wrappedDEK, keyID, err := c.wrapDEK(ctx, opts.Resource, opts.ClientKeyID, dek, opts.ResourceAttributes, policyBase64, opts.Context)
 	if err != nil {
 		return nil, err
 	}
@@ -339,15 +323,15 @@ func (c *Client) UnwrapFile(ctx context.Context, inputPath, outputPath string, o
 }
 
 // wrapDEK wraps a DEK using the Key Access Server
-func (c *Client) wrapDEK(ctx context.Context, resource, clientKeyID string, clientWrappedDEK, dek []byte, resourceAttributes map[string]string, policy string, contextMap map[string]string) ([]byte, string, error) {
+func (c *Client) wrapDEK(ctx context.Context, resource, clientKeyID string, dek []byte, resourceAttributes map[string]string, policy string, contextMap map[string]string) ([]byte, string, error) {
 	if resource == "" {
 		return nil, "", fmt.Errorf("%s: %s", ErrMsgFailedToWrapDEK, "resource identifier cannot be empty")
 	}
 	if clientKeyID == "" {
 		return nil, "", fmt.Errorf("%s: %s", ErrMsgFailedToWrapDEK, "client key ID cannot be empty")
 	}
-	if len(clientWrappedDEK) == 0 {
-		return nil, "", fmt.Errorf("%s: %s", ErrMsgFailedToWrapDEK, "client wrapped DEK cannot be empty")
+	if len(dek) == 0 {
+		return nil, "", fmt.Errorf("%s: %s", ErrMsgFailedToWrapDEK, "DEK cannot be empty")
 	}
 
 	// Use injected keyAccess for testing, or ztwardClient.KeyAccess for production
@@ -364,7 +348,6 @@ func (c *Client) wrapDEK(ctx context.Context, resource, clientKeyID string, clie
 		DEK:                dek,
 		Policy:             policy,
 		ClientKeyID:        clientKeyID,
-		ClientWrappedDEK:   clientWrappedDEK,
 	})
 	if err != nil {
 		return nil, "", fmt.Errorf("%s: %w", ErrMsgFailedToWrapDEK, err)

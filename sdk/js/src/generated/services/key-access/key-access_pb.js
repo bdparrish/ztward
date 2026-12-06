@@ -21,6 +21,33 @@ export const WrapDEKRequest = /*@__PURE__*/ proto3.makeMessageType(
     { no: 5, name: "context", kind: "map", K: 9 /* ScalarType.STRING */, V: {kind: "scalar", T: 9 /* ScalarType.STRING */} },
     { no: 6, name: "policy", kind: "scalar", T: 9 /* ScalarType.STRING */ },
     { no: 7, name: "client_key_id", kind: "scalar", T: 9 /* ScalarType.STRING */ },
+    { no: 8, name: "encrypted_dek", kind: "scalar", T: 12 /* ScalarType.BYTES */ },
+  ],
+);
+
+/**
+ * Request for the public key to encrypt a DEK to
+ *
+ * @generated from message key_access.GetWrappingKeyRequest
+ */
+export const GetWrappingKeyRequest = /*@__PURE__*/ proto3.makeMessageType(
+  "key_access.GetWrappingKeyRequest",
+  () => [
+    { no: 1, name: "key_id", kind: "scalar", T: 9 /* ScalarType.STRING */ },
+  ],
+);
+
+/**
+ * Response carrying the service key's public half
+ *
+ * @generated from message key_access.GetWrappingKeyResponse
+ */
+export const GetWrappingKeyResponse = /*@__PURE__*/ proto3.makeMessageType(
+  "key_access.GetWrappingKeyResponse",
+  () => [
+    { no: 1, name: "key_id", kind: "scalar", T: 9 /* ScalarType.STRING */ },
+    { no: 2, name: "public_key_pem", kind: "scalar", T: 9 /* ScalarType.STRING */ },
+    { no: 3, name: "key_type", kind: "scalar", T: 9 /* ScalarType.STRING */ },
   ],
 );
 

@@ -2,6 +2,11 @@ package ztward
 
 import (
 	"context"
+	"crypto/rand"
+	"crypto/rsa"
+	"crypto/sha256"
+	"crypto/x509"
+	"encoding/pem"
 	"fmt"
 	"net"
 	"testing"
@@ -35,13 +40,45 @@ type mockKeyAccessServer struct {
 	shouldDenyAccess  bool
 	shouldReturnError bool
 	wrapResponse      *keyaccess.WrapDEKResponse
-	unwrapResponse    *keyaccess.UnwrapDEKResponse
+	// serviceKey is what GetWrappingKey hands out; lastDEK is what WrapDEK
+	// recovered from encrypted_dek with it.
+	serviceKey     *rsa.PrivateKey
+	lastDEK        []byte
+	unwrapResponse *keyaccess.UnwrapDEKResponse
+}
+
+func (m *mockKeyAccessServer) GetWrappingKey(ctx context.Context, req *keyaccess.GetWrappingKeyRequest) (*keyaccess.GetWrappingKeyResponse, error) {
+	if m.serviceKey == nil {
+		key, err := rsa.GenerateKey(rand.Reader, 2048)
+		if err != nil {
+			return nil, err
+		}
+		m.serviceKey = key
+	}
+	der, err := x509.MarshalPKIXPublicKey(&m.serviceKey.PublicKey)
+	if err != nil {
+		return nil, err
+	}
+	return &keyaccess.GetWrappingKeyResponse{
+		KeyId:        "test-key-id",
+		PublicKeyPem: string(pem.EncodeToMemory(&pem.Block{Type: "PUBLIC KEY", Bytes: der})),
+		KeyType:      "KEY_TYPE_RSA_2048",
+	}, nil
 }
 
 func (m *mockKeyAccessServer) WrapDEK(ctx context.Context, req *keyaccess.WrapDEKRequest) (*keyaccess.WrapDEKResponse, error) {
 	if m.shouldReturnError {
 		return nil, fmt.Errorf("internal server error")
 	}
+	// The DEK must arrive encrypted to the service key and nowhere in the clear.
+	if len(req.Dek) != 0 || req.KeyId != "test-key-id" {
+		return nil, fmt.Errorf("expected encrypted_dek for test-key-id only")
+	}
+	dek, err := rsa.DecryptOAEP(sha256.New(), rand.Reader, m.serviceKey, req.EncryptedDek, nil)
+	if err != nil {
+		return nil, fmt.Errorf("encrypted_dek is not encrypted to the service key: %w", err)
+	}
+	m.lastDEK = dek
 
 	if m.wrapResponse != nil {
 		return m.wrapResponse, nil
@@ -239,7 +276,6 @@ func TestKeyAccessClient_RequestDEK_MissingClientWrap(t *testing.T) {
 		Resource:           "test-resource",
 		ResourceAttributes: map[string]string{"classification": "secret"},
 		Purpose:            "encryption",
-		DEK:                []byte("test-dek"),
 		Policy:             "test-policy",
 		ClientKeyID:        "client-key",
 	}

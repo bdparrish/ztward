@@ -40,6 +40,11 @@ class KeyAccessServiceStub(object):
                 request_serializer=services_dot_key__access_dot_key__access__pb2.WrapDEKRequest.SerializeToString,
                 response_deserializer=services_dot_key__access_dot_key__access__pb2.WrapDEKResponse.FromString,
                 _registered_method=True)
+        self.GetWrappingKey = channel.unary_unary(
+                '/key_access.KeyAccessService/GetWrappingKey',
+                request_serializer=services_dot_key__access_dot_key__access__pb2.GetWrappingKeyRequest.SerializeToString,
+                response_deserializer=services_dot_key__access_dot_key__access__pb2.GetWrappingKeyResponse.FromString,
+                _registered_method=True)
         self.UnwrapDEK = channel.unary_unary(
                 '/key_access.KeyAccessService/UnwrapDEK',
                 request_serializer=services_dot_key__access_dot_key__access__pb2.UnwrapDEKRequest.SerializeToString,
@@ -53,6 +58,14 @@ class KeyAccessServiceServicer(object):
 
     def WrapDEK(self, request, context):
         """WrapDEK wraps a Data Encryption Key using the current encryption key
+        """
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
+    def GetWrappingKey(self, request, context):
+        """GetWrappingKey returns the public half of the service key a client must
+        encrypt its DEK to before calling WrapDEK
         """
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
         context.set_details('Method not implemented!')
@@ -72,6 +85,11 @@ def add_KeyAccessServiceServicer_to_server(servicer, server):
                     servicer.WrapDEK,
                     request_deserializer=services_dot_key__access_dot_key__access__pb2.WrapDEKRequest.FromString,
                     response_serializer=services_dot_key__access_dot_key__access__pb2.WrapDEKResponse.SerializeToString,
+            ),
+            'GetWrappingKey': grpc.unary_unary_rpc_method_handler(
+                    servicer.GetWrappingKey,
+                    request_deserializer=services_dot_key__access_dot_key__access__pb2.GetWrappingKeyRequest.FromString,
+                    response_serializer=services_dot_key__access_dot_key__access__pb2.GetWrappingKeyResponse.SerializeToString,
             ),
             'UnwrapDEK': grpc.unary_unary_rpc_method_handler(
                     servicer.UnwrapDEK,
@@ -107,6 +125,33 @@ class KeyAccessService(object):
             '/key_access.KeyAccessService/WrapDEK',
             services_dot_key__access_dot_key__access__pb2.WrapDEKRequest.SerializeToString,
             services_dot_key__access_dot_key__access__pb2.WrapDEKResponse.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def GetWrappingKey(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/key_access.KeyAccessService/GetWrappingKey',
+            services_dot_key__access_dot_key__access__pb2.GetWrappingKeyRequest.SerializeToString,
+            services_dot_key__access_dot_key__access__pb2.GetWrappingKeyResponse.FromString,
             options,
             channel_credentials,
             insecure,

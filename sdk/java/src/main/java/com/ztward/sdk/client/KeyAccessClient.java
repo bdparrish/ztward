@@ -14,15 +14,24 @@ public final class KeyAccessClient {
                 .withCallCredentials(new BearerTokenCallCredentials(tokenProvider));
     }
 
-    public WrapDekResult wrapDek(byte[] clientWrappedDek,
+    /**
+     * Wraps a DEK. The DEK is encrypted to the service key before it is sent,
+     * so only key-manager can read it.
+     */
+    public WrapDekResult wrapDek(byte[] dek,
                                  String resource,
                                  String action,
                                  Map<String, String> context,
                                  String policyBase64,
                                  String clientKeyId) {
+        KeyAccess.GetWrappingKeyResponse wrappingKey =
+                stub.getWrappingKey(KeyAccess.GetWrappingKeyRequest.getDefaultInstance());
+        byte[] encryptedDek = com.ztward.sdk.crypto.CryptoUtils.encryptDekToServiceKey(
+                dek, wrappingKey.getPublicKeyPem(), wrappingKey.getKeyType());
         KeyAccess.WrapDEKRequest request = KeyAccess.WrapDEKRequest.newBuilder()
                 .setResource(resource)
-                .setDek(ByteString.copyFrom(clientWrappedDek))
+                .setEncryptedDek(ByteString.copyFrom(encryptedDek))
+                .setKeyId(wrappingKey.getKeyId())
                 .setAction(action)
                 .putAllContext(context)
                 .setPolicy(policyBase64 == null ? "" : policyBase64)

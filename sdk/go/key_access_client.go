@@ -2,6 +2,11 @@ package ztward
 
 import (
 	"context"
+	"crypto/rand"
+	"crypto/rsa"
+	"crypto/sha256"
+	"crypto/x509"
+	"encoding/pem"
 	"fmt"
 	"time"
 
@@ -32,7 +37,9 @@ type DEKRequest struct {
 	DEK                []byte            // DEK bytes
 	Policy             string            // Encoded Base64 Policy
 	ClientKeyID        string            // Registered client key identifier
-	ClientWrappedDEK   []byte            // DEK wrapped with client's private key
+	// Deprecated: ignored. The private-key "wrap" could be reversed by anyone
+	// holding the public key; RequestDEK now encrypts DEK to the service key.
+	ClientWrappedDEK []byte
 }
 
 // DEKResponse contains the issued data encryption key.
@@ -123,18 +130,31 @@ func (c *KeyAccessClient) RequestDEK(ctx context.Context, req *DEKRequest) (resp
 	if req.ClientKeyID == "" {
 		return nil, ErrClientKeyRequired
 	}
-	if len(req.ClientWrappedDEK) == 0 {
+	if len(req.DEK) == 0 {
 		return nil, ErrClientWrapRequired
+	}
+
+	// Encrypt the DEK to the service key, so only key-manager can read it.
+	wrappingKey, keyErr := c.client.GetWrappingKey(ctx, &keyaccess.GetWrappingKeyRequest{})
+	if keyErr != nil {
+		err = fmt.Errorf("failed to get the service wrapping key: %w", keyErr)
+		return nil, err
+	}
+	encryptedDEK, encErr := encryptDEKToServiceKey(wrappingKey.PublicKeyPem, wrappingKey.KeyType, req.DEK)
+	if encErr != nil {
+		err = fmt.Errorf("failed to encrypt the DEK to the service key: %w", encErr)
+		return nil, err
 	}
 
 	// Call gRPC service to wrap DEK
 	rpcResp, rpcErr := c.client.WrapDEK(ctx, &keyaccess.WrapDEKRequest{
-		Resource:    req.Resource,
-		Dek:         req.ClientWrappedDEK,
-		Action:      req.Purpose,
-		Context:     req.Context,
-		Policy:      req.Policy,
-		ClientKeyId: req.ClientKeyID,
+		Resource:     req.Resource,
+		EncryptedDek: encryptedDEK,
+		KeyId:        wrappingKey.KeyId,
+		Action:       req.Purpose,
+		Context:      req.Context,
+		Policy:       req.Policy,
+		ClientKeyId:  req.ClientKeyID,
 	})
 	if rpcErr != nil {
 		err = fmt.Errorf("failed to wrap DEK: %w", rpcErr)
@@ -221,4 +241,24 @@ func (c *KeyAccessClient) UnwrapDEK(ctx context.Context, resource, clientKid, ki
 	}
 
 	return rpcResp.DekForSubject, nil
+}
+
+// encryptDEKToServiceKey encrypts a DEK to the service key returned by
+// GetWrappingKey: RSA-OAEP with SHA-256 and no label.
+// ponytail: RSA service keys only; ECC and ML-KEM service keys need the
+// server's ECIES and KEM formats ported here.
+func encryptDEKToServiceKey(publicKeyPEM, keyType string, dek []byte) ([]byte, error) {
+	block, _ := pem.Decode([]byte(publicKeyPEM))
+	if block == nil {
+		return nil, fmt.Errorf("service public key is not PEM")
+	}
+	parsed, err := x509.ParsePKIXPublicKey(block.Bytes)
+	if err != nil {
+		return nil, fmt.Errorf("service key type %s is not supported by this SDK: %w", keyType, err)
+	}
+	rsaKey, ok := parsed.(*rsa.PublicKey)
+	if !ok {
+		return nil, fmt.Errorf("service key type %s is not supported by this SDK (RSA only)", keyType)
+	}
+	return rsa.EncryptOAEP(sha256.New(), rand.Reader, rsaKey, dek, nil)
 }

@@ -22,6 +22,23 @@ import static org.assertj.core.api.Assertions.assertThat;
 class CryptoUtilsTest {
 
     @Test
+    void encryptDekToServiceKeyIsOaepSha256TheServiceKeyCanDecrypt() throws Exception {
+        KeyPairGenerator generator = KeyPairGenerator.getInstance("RSA");
+        generator.initialize(2048);
+        KeyPair serviceKey = generator.generateKeyPair();
+        byte[] dek = CryptoUtils.generateDek();
+
+        byte[] blob = CryptoUtils.encryptDekToServiceKey(dek, PemUtils.publicKeyToPem(serviceKey.getPublic()), "KEY_TYPE_RSA_2048");
+
+        Cipher cipher = Cipher.getInstance("RSA/ECB/OAEPPadding");
+        cipher.init(Cipher.DECRYPT_MODE, serviceKey.getPrivate(), new javax.crypto.spec.OAEPParameterSpec(
+                "SHA-256", "MGF1", java.security.spec.MGF1ParameterSpec.SHA256, javax.crypto.spec.PSource.PSpecified.DEFAULT));
+        assertThat(cipher.doFinal(blob)).isEqualTo(dek);
+        org.assertj.core.api.Assertions.assertThatThrownBy(
+                () -> CryptoUtils.encryptDekToServiceKey(dek, "", "KEY_TYPE_ECC_P256")).hasMessageContaining("RSA only");
+    }
+
+    @Test
     void roundTripEncryptDecrypt() {
         byte[] dek = CryptoUtils.generateDek();
         byte[] iv = CryptoUtils.generateIv();

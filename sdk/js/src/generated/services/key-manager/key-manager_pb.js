@@ -554,6 +554,7 @@ export const RewrapClientDEKRequest = /*@__PURE__*/ proto3.makeMessageType(
     { no: 3, name: "client_wrapped_dek", kind: "scalar", T: 12 /* ScalarType.BYTES */ },
     { no: 4, name: "service_key_id", kind: "scalar", T: 9 /* ScalarType.STRING */ },
     { no: 5, name: "resource", kind: "scalar", T: 9 /* ScalarType.STRING */ },
+    { no: 6, name: "service_encrypted_dek", kind: "scalar", T: 12 /* ScalarType.BYTES */ },
   ],
 );
 

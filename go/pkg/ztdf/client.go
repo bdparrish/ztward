@@ -636,12 +636,22 @@ func (c *Client) wrapDEK(ctx context.Context, dek []byte, resource string, polic
 	// Add auth token to context
 	ctx = metadata.AppendToOutgoingContext(ctx, "authorization", fmt.Sprintf("Bearer %s", authToken))
 
-	clientWrappedDEK := dek
-	if !isFIPSModeEnabled() {
-		var err error
-		clientWrappedDEK, err = c.keyManager.WrapDEK(dek)
-		if err != nil {
-			return nil, "", err
+	// Encrypt the DEK to the service key, so only key-manager can read what
+	// goes over the wire.
+	wrappingKey, err := c.kasClient.GetWrappingKey(ctx, &keyAccess.GetWrappingKeyRequest{})
+	if err != nil {
+		return nil, "", &models.Error{
+			Code:    models.ErrCodeEncryptionFailed,
+			Message: "failed to get the service wrapping key",
+			Err:     err,
+		}
+	}
+	encryptedDEK, err := keyManagerService.EncryptDEKToServiceKey(wrappingKey.PublicKeyPem, wrappingKey.KeyType, dek)
+	if err != nil {
+		return nil, "", &models.Error{
+			Code:    models.ErrCodeEncryptionFailed,
+			Message: "failed to encrypt the DEK to the service key",
+			Err:     err,
 		}
 	}
 
@@ -655,11 +665,12 @@ func (c *Client) wrapDEK(ctx context.Context, dek []byte, resource string, polic
 
 	// Call WrapDEK
 	resp, err := c.kasClient.WrapDEK(ctx, &keyAccess.WrapDEKRequest{
-		Resource:    resource,
-		Dek:         clientWrappedDEK,
-		Action:      "wrap_dek",
-		Policy:      policy,
-		ClientKeyId: clientKeyID,
+		Resource:     resource,
+		EncryptedDek: encryptedDEK,
+		KeyId:        wrappingKey.KeyId,
+		Action:       "wrap_dek",
+		Policy:       policy,
+		ClientKeyId:  clientKeyID,
 	})
 	if err != nil {
 		return nil, "", &models.Error{

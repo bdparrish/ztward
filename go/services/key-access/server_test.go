@@ -240,24 +240,7 @@ func TestServer_WrapDEK_Integration(t *testing.T) {
 	if _, err := rand.Read(dek); err != nil {
 		t.Fatalf("failed to create DEK: %v", err)
 	}
-	clientWrapped, err := wrapDEKWithPrivateKey(clientPrivate, dek)
-	if err != nil {
-		t.Fatalf("failed to wrap DEK with client key: %v", err)
-	}
-
 	policy := mustMakePolicy(t, "document-service")
-
-	req := &WrapDEKRequest{
-		Resource:    "document-service",
-		Dek:         clientWrapped,
-		Action:      "wrap_dek",
-		KeyId:       serviceKeyID,
-		ClientKeyId: clientKeyID,
-		Policy:      policy,
-		Context: map[string]string{
-			"department": "engineering",
-		},
-	}
 
 	token := mustCreateJWT(t, map[string]interface{}{
 		"sub":                "user123",
@@ -268,6 +251,43 @@ func TestServer_WrapDEK_Integration(t *testing.T) {
 	md := metadata.Pairs("authorization", "Bearer "+token)
 	ctx := metadata.NewIncomingContext(context.Background(), md)
 	ctx = context.WithValue(ctx, "user_token", token)
+
+	// The client asks which key to encrypt to, then sends only ciphertext.
+	wrappingKey, err := server.GetWrappingKey(ctx, &GetWrappingKeyRequest{KeyId: serviceKeyID})
+	if err != nil {
+		t.Fatalf("GetWrappingKey failed: %v", err)
+	}
+	if wrappingKey.KeyId != serviceKeyID || wrappingKey.KeyType != keyManager.KeyType_KEY_TYPE_RSA_2048.String() {
+		t.Fatalf("GetWrappingKey = %s / %s", wrappingKey.KeyId, wrappingKey.KeyType)
+	}
+	block, _ := pem.Decode([]byte(wrappingKey.PublicKeyPem))
+	if block == nil {
+		t.Fatalf("GetWrappingKey returned no PEM public key")
+	}
+	parsedPub, err := x509.ParsePKIXPublicKey(block.Bytes)
+	if err != nil {
+		t.Fatalf("failed to parse wrapping key: %v", err)
+	}
+	encryptedDEK, err := rsa.EncryptOAEP(sha256.New(), rand.Reader, parsedPub.(*rsa.PublicKey), dek, nil)
+	if err != nil {
+		t.Fatalf("failed to encrypt DEK to the service key: %v", err)
+	}
+
+	if denied, _ := server.WrapDEK(ctx, &WrapDEKRequest{Resource: "document-service", EncryptedDek: encryptedDEK, ClientKeyId: clientKeyID, Policy: policy}); denied.AccessGranted {
+		t.Fatalf("encrypted_dek accepted without the key_id it was encrypted to")
+	}
+
+	req := &WrapDEKRequest{
+		Resource:     "document-service",
+		EncryptedDek: encryptedDEK,
+		Action:       "wrap_dek",
+		KeyId:        wrappingKey.KeyId,
+		ClientKeyId:  clientKeyID,
+		Policy:       policy,
+		Context: map[string]string{
+			"department": "engineering",
+		},
+	}
 
 	resp, err := server.WrapDEK(ctx, req)
 	if err != nil {
@@ -333,14 +353,25 @@ func (m *mockKeyManagerServer) RewrapClientDEK(ctx context.Context, req *keyMana
 		return nil, fmt.Errorf("client key %s not registered", req.GetClientKeyId())
 	}
 
-	dek, err := recoverClientDEK(clientKey.publicKey, req.GetClientWrappedDek())
-	if err != nil {
-		return nil, fmt.Errorf("failed to recover client DEK: %w", err)
-	}
-
 	priv := m.serviceKeys[req.GetServiceKeyId()]
 	if priv == nil {
 		return nil, fmt.Errorf("service key %s not registered", req.GetServiceKeyId())
+	}
+
+	if blob := req.GetServiceEncryptedDek(); len(blob) > 0 {
+		dek, err := rsa.DecryptOAEP(sha256.New(), rand.Reader, priv, blob, nil)
+		if err != nil {
+			return nil, fmt.Errorf("not encrypted to the service key: %w", err)
+		}
+		m.mu.Lock()
+		m.lastPlainDEK = append([]byte(nil), dek...)
+		m.mu.Unlock()
+		return &keyManager.RewrapClientDEKResponse{ServiceWrappedDek: blob, ServiceKeyId: req.GetServiceKeyId(), Timestamp: timestamppb.Now()}, nil
+	}
+
+	dek, err := recoverClientDEK(clientKey.publicKey, req.GetClientWrappedDek())
+	if err != nil {
+		return nil, fmt.Errorf("failed to recover client DEK: %w", err)
 	}
 
 	wrapped, err := rsa.EncryptOAEP(sha256.New(), rand.Reader, &priv.PublicKey, dek, nil)

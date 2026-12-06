@@ -29,7 +29,6 @@ from .crypto import (
     generate_iv,
     verify_payload_hash,
     verify_policy_binding,
-    wrap_dek_with_private_key,
 )
 from .errors import APIError, EncryptionError, ValidationError
 from .grpc_clients import KeyAccessClient, KeyManagerClient, PlatformClient
@@ -196,14 +195,9 @@ class ZtwardClient:
         dek = generate_dek()
         iv = generate_iv()
         encryption = encrypt_payload(plaintext, dek, iv)
-        if self._config.fips_enabled:
-            client_wrapped_dek = dek
-        else:
-            client_wrapped_dek = wrap_dek_with_private_key(dek, pair.private_key)
-
         wrap_request = WrapDEKRequest(
             resource=options.resource,
-            client_wrapped_dek=client_wrapped_dek,
+            dek=dek,
             action=options.action or "wrap",
             context=options.context,
             policy=options.policy_base64,

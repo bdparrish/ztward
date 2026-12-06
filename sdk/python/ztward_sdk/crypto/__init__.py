@@ -187,19 +187,18 @@ def verify_policy_binding(dek: bytes, policy_base64: str, expected_base64: str) 
     return hmac.compare_digest(actual, expected)
 
 
-def wrap_dek_with_private_key(dek: bytes, private_key: rsa.RSAPrivateKey) -> bytes:
-    numbers = private_key.private_numbers()
-    modulus = numbers.public_numbers.n
-    d = numbers.d
-    k = (modulus.bit_length() + 7) // 8
-    if len(dek) > k - 11:
-        raise EncryptionError("DEK is too large for the configured client RSA key")
+def encrypt_dek_to_service_key(dek: bytes, public_key_pem: str, key_type: str) -> bytes:
+    """Encrypt a DEK to the service key from GetWrappingKey (RSA-OAEP, SHA-256, no label).
 
-    ps = b"\xFF" * (k - len(dek) - 3)
-    em = b"\x00\x01" + ps + b"\x00" + dek
-    m = int.from_bytes(em, "big")
-    c = pow(m, d, modulus)
-    return c.to_bytes(k, "big")
+    ponytail: RSA service keys only; ECC and ML-KEM need the server's formats ported.
+    """
+    public_key = serialization.load_pem_public_key(public_key_pem.encode())
+    if not isinstance(public_key, rsa.RSAPublicKey):
+        raise ValueError(f"service key type {key_type} is not supported by this SDK (RSA only)")
+    return public_key.encrypt(
+        dek,
+        padding.OAEP(mgf=padding.MGF1(algorithm=hashes.SHA256()), algorithm=hashes.SHA256(), label=None),
+    )
 
 
 def decrypt_dek(ciphertext: bytes, private_key: rsa.RSAPrivateKey, fips_enabled: bool = False) -> bytes:

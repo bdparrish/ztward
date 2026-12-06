@@ -1395,3 +1395,14 @@ func TestValidate_DEKClientCertNamesRequiredInProduction(t *testing.T) {
 		t.Errorf("validateConfig() = %v, want a trusted_dek_client_cert_names error", err)
 	}
 }
+
+func TestValidate_LegacyClientWrapRefusedInProduction(t *testing.T) {
+	cfg := &Config{
+		Service:    ServiceConfig{Name: "key-manager", Environment: "production"},
+		Server:     ServerConfig{Port: 8080},
+		KeyManager: KeyManagerConfig{AllowLegacyClientWrap: true},
+	}
+	if err := validateConfig(cfg); err == nil || !strings.Contains(err.Error(), "allow_legacy_client_wrap") {
+		t.Errorf("validateConfig() = %v, want an allow_legacy_client_wrap error", err)
+	}
+}

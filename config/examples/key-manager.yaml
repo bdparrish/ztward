@@ -115,6 +115,10 @@ key_manager:
   # With it on, a wrapped DEK can be unwrapped under a policy it was not
   # created with. Refused in production.
   # allow_unbound_policy: true
+  # Migration only: accept WrapDEK from clients that still send the DEK
+  # "wrapped" with their private key instead of encrypted to the service key.
+  # Anyone who can see such a request can read the DEK. Refused in production.
+  # allow_legacy_client_wrap: true
   # Let client keys registered as touch-required YubiKeys send and receive DEKs
   # unencrypted inside TLS (ztdf-client --yk-require-touch, the WebAuthn
   # sample). Off by default: the client picks that registration metadata, so

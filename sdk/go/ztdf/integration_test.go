@@ -1,15 +1,15 @@
 package ztdf
 
 import (
-	"bytes"
 	"context"
+	"crypto/rand"
 	"crypto/rsa"
+	"crypto/sha256"
 	"crypto/x509"
 	"encoding/base64"
 	"encoding/json"
 	"encoding/pem"
 	"fmt"
-	"math/big"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -31,6 +31,7 @@ type integrationKeyAccessServer struct {
 	keyaccess.UnimplementedKeyAccessServiceServer
 
 	clientPubKey *rsa.PublicKey
+	serviceKey   *rsa.PrivateKey
 
 	mu          sync.Mutex
 	lastWrapReq *keyaccess.WrapDEKRequest
@@ -42,6 +43,27 @@ func newIntegrationKeyAccessServer(pub *rsa.PublicKey) *integrationKeyAccessServ
 	return &integrationKeyAccessServer{clientPubKey: pub}
 }
 
+func (s *integrationKeyAccessServer) GetWrappingKey(ctx context.Context, req *keyaccess.GetWrappingKeyRequest) (*keyaccess.GetWrappingKeyResponse, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.serviceKey == nil {
+		key, err := rsa.GenerateKey(rand.Reader, 2048)
+		if err != nil {
+			return nil, err
+		}
+		s.serviceKey = key
+	}
+	der, err := x509.MarshalPKIXPublicKey(&s.serviceKey.PublicKey)
+	if err != nil {
+		return nil, err
+	}
+	return &keyaccess.GetWrappingKeyResponse{
+		KeyId:        "service-key-id",
+		PublicKeyPem: string(pem.EncodeToMemory(&pem.Block{Type: "PUBLIC KEY", Bytes: der})),
+		KeyType:      "KEY_TYPE_RSA_2048",
+	}, nil
+}
+
 func (s *integrationKeyAccessServer) WrapDEK(ctx context.Context, req *keyaccess.WrapDEKRequest) (*keyaccess.WrapDEKResponse, error) {
 	auth := ""
 	if md, ok := metadata.FromIncomingContext(ctx); ok {
@@ -50,9 +72,12 @@ func (s *integrationKeyAccessServer) WrapDEK(ctx context.Context, req *keyaccess
 		}
 	}
 
-	dek, err := recoverClientDEK(s.clientPubKey, req.Dek)
+	if len(req.Dek) != 0 {
+		return nil, fmt.Errorf("the DEK must only be sent encrypted to the service key")
+	}
+	dek, err := rsa.DecryptOAEP(sha256.New(), rand.Reader, s.serviceKey, req.EncryptedDek, nil)
 	if err != nil {
-		return nil, fmt.Errorf("failed to recover client DEK: %w", err)
+		return nil, fmt.Errorf("encrypted_dek is not encrypted to the service key: %w", err)
 	}
 
 	s.mu.Lock()
@@ -74,32 +99,6 @@ func (s *integrationKeyAccessServer) UnwrapDEK(ctx context.Context, req *keyacce
 		AccessGranted: true,
 		DekForSubject: []byte("encrypted-for-client"),
 	}, nil
-}
-
-// recoverClientDEK reverses the PKCS#1 v1.5 padding produced by WrapDEKWithPrivateKey.
-func recoverClientDEK(pub *rsa.PublicKey, wrapped []byte) ([]byte, error) {
-	k := (pub.N.BitLen() + 7) / 8
-	if len(wrapped) != k {
-		return nil, fmt.Errorf("wrapped length %d does not match modulus %d", len(wrapped), k)
-	}
-
-	c := new(big.Int).SetBytes(wrapped)
-	m := new(big.Int).Exp(c, big.NewInt(int64(pub.E)), pub.N)
-
-	em := m.Bytes()
-	if len(em) < k {
-		padded := make([]byte, k)
-		copy(padded[k-len(em):], em)
-		em = padded
-	}
-	if len(em) < 3 || em[0] != 0x00 || em[1] != 0x01 {
-		return nil, fmt.Errorf("invalid padding")
-	}
-	idx := bytes.IndexByte(em[2:], 0x00)
-	if idx < 0 {
-		return nil, fmt.Errorf("padding delimiter missing")
-	}
-	return em[2+idx+1:], nil
 }
 
 func TestClient_Wrap_Integration(t *testing.T) {

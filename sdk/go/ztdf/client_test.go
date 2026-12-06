@@ -29,8 +29,8 @@ func (m *mockKeyAccessClient) RequestDEK(ctx context.Context, req *ztward.DEKReq
 	if req.ClientKeyID == "" {
 		return nil, fmt.Errorf("client key ID is required")
 	}
-	if len(req.ClientWrappedDEK) == 0 {
-		return nil, fmt.Errorf("client wrapped DEK is required")
+	if len(req.DEK) == 0 {
+		return nil, fmt.Errorf("DEK is required")
 	}
 	// Default implementation
 	return &ztward.DEKResponse{
@@ -806,7 +806,7 @@ func TestClient_wrapDEK_EmptyResource(t *testing.T) {
 	ctx := context.Background()
 	dek := make([]byte, 32)
 
-	_, _, err = client.wrapDEK(ctx, "", "client-key", []byte("wrapped"), dek, nil, "test-policy", nil)
+	_, _, err = client.wrapDEK(ctx, "", "client-key", dek, nil, "test-policy", nil)
 
 	if err == nil {
 		t.Error("wrapDEK() with empty resource expected error, got nil")

@@ -14,6 +14,7 @@ import (
 	"fmt"
 	"math/big"
 	"strings"
+	"time"
 
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
@@ -143,6 +144,44 @@ func (s *Server) wrapWithServiceKey(ctx context.Context, serviceKeyID string, pl
 
 	return provider.Encrypt(ctx, serviceKeyID, plaintext)
 }
+
+// checkServiceEncryptedDEK confirms that a client-supplied blob is a DEK
+// encrypted to the named service key, so a file is never created around a
+// wrapped key that can never be opened.
+func (s *Server) checkServiceEncryptedDEK(ctx context.Context, serviceKeyID string, blob []byte) error {
+	// Largest legitimate blob is an ML-KEM-1024 ciphertext plus the sealed DEK.
+	if len(blob) > maxServiceEncryptedDEKSize {
+		return errors.New("too large")
+	}
+	key, err := s.keyStore.GetKey(ctx, serviceKeyID)
+	if err != nil {
+		return fmt.Errorf("service key: %w", err)
+	}
+	// A new file must not be built around a key that is on its way out.
+	if key.Status != KeyStatus_KEY_STATUS_ACTIVE {
+		return fmt.Errorf("service key %s is not active", serviceKeyID)
+	}
+	if key.ExpiresAt != nil && key.ExpiresAt.AsTime().Before(time.Now()) {
+		return fmt.Errorf("service key %s has expired", serviceKeyID)
+	}
+	if s.fipsEnabled && !isFIPSKeyTypeAllowed(key.KeyType) {
+		return fmt.Errorf("service key type %s is not allowed in FIPS mode", key.KeyType)
+	}
+	provider, err := s.providerFactory.GetProvider(key.ProviderType)
+	if err != nil {
+		return fmt.Errorf("service key provider: %w", err)
+	}
+	dek, err := provider.Decrypt(ctx, serviceKeyID, blob)
+	if err != nil {
+		return errors.New("not encrypted to this service key")
+	}
+	if n := len(dek); n != 16 && n != 24 && n != 32 {
+		return errors.New("decrypted value is not an AES key")
+	}
+	return nil
+}
+
+const maxServiceEncryptedDEKSize = 8 << 10
 
 func rsaPublicUnwrap(pub *rsa.PublicKey, ciphertext []byte) ([]byte, error) {
 	k := (pub.N.BitLen() + 7) / 8
