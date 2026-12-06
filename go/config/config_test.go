@@ -1406,3 +1406,45 @@ func TestValidate_LegacyClientWrapRefusedInProduction(t *testing.T) {
 		t.Errorf("validateConfig() = %v, want an allow_legacy_client_wrap error", err)
 	}
 }
+
+// The Helm chart leaves credentials blank in the ConfigMap and supplies them
+// from Secrets as environment variables; they must win over the file.
+func TestLoad_EnvSuppliesCredentialsLeftBlankInFile(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "ztward.yaml")
+	file := `
+service:
+  name: platform-server
+server:
+  port: 8080
+database:
+  password: ""
+cache:
+  type: redis
+  redis:
+    password: ""
+oidc:
+  client_secret: ""
+security:
+  cors:
+    enabled: false
+`
+	// Cache settings are dropped unless the caching feature is built in.
+	original := features.BuildFeatures
+	features.BuildFeatures = features.FeatureCaching
+	features.ClearFeatureCache()
+	t.Cleanup(func() { features.BuildFeatures = original; features.ClearFeatureCache() })
+	if err := os.WriteFile(path, []byte(file), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("ZTWARD_DATABASE_PASSWORD", "db-pw")
+	t.Setenv("ZTWARD_OIDC_CLIENT_SECRET", "oidc-secret")
+	t.Setenv("ZTWARD_CACHE_REDIS_PASSWORD", "redis-pw")
+
+	cfg, err := Load(path)
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if cfg.Database.Password != "db-pw" || cfg.Cache.Redis.Password != "redis-pw" || cfg.OIDC.ClientSecret != "oidc-secret" {
+		t.Errorf("got database=%q redis=%q oidc=%q", cfg.Database.Password, cfg.Cache.Redis.Password, cfg.OIDC.ClientSecret)
+	}
+}

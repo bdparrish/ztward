@@ -65,7 +65,7 @@ ACCESSING YOUR SERVICES
 {{- end }}
 
   Admin Username: {{ .Values.keycloak.auth.adminUser }}
-  Admin Password: {{ .Values.keycloak.auth.adminPassword }}
+  Admin Password: kubectl get secret -n {{ .Release.Namespace }} {{ include "ztward.keycloakSecretName" . }} -o jsonpath='{.data.admin-password}' | base64 -d
 
   ⚠️  IMPORTANT: Change the default admin password in production!
 

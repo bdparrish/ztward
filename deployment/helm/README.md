@@ -126,6 +126,24 @@ See [README-EKS.md](README-EKS.md) for the detailed AWS deployment walkthrough.
 | `global.imageRegistry` | Global Docker registry | `""` |
 | `global.imagePullSecrets` | Global image pull secrets | `[]` |
 | `global.storageClass` | Global storage class | `""` |
+| `global.environment` | `development` or `production`; sets `service.environment` for every service | `development` |
+
+With `global.environment: production` (or `prod`, or a per-service `config.environment` of production) the services refuse development-only settings, and the chart refuses to render if:
+
+- a password or client secret is empty, a chart default, or still a placeholder (`CHANGE-ME...` or `<...>`)
+- `keycloak.devMode` is `true` (Keycloak would run `start-dev`)
+- `keycloak.realmImport.enabled` is `true` (the bundled realm has demo users and known client secrets)
+- `redis.auth.enabled` is `false`
+- a password or client secret is shorter than 12 characters
+- `keycloak.config.hostname` (or `frontendUrl`) is empty or `localhost`
+- the bundled Postgres has `postgresql.tls.enabled: false`
+- `keyManager.config.adminKey` is set inline (use `keyManager.adminKey.useSecret`)
+
+Passwords and client secrets reach the services as environment variables from Kubernetes Secrets; they are not written into ConfigMaps. The Postgres init script and the imported realm are Secrets too. With `postgresql.tls.enabled: true` the bundled Postgres serves TLS and the services and Keycloak connect with `sslmode=require`. The chart generates a self-signed certificate, so the connection is encrypted but the server is not verified; set `postgresql.tls.secretName` to use your own. Without it the bundled database is reached with `sslmode: disable`. An external database always uses `sslmode: require`.
+
+Keycloak is pinned to 26.4. Outside dev mode it runs `kc.sh start` with `--hostname-strict=true`, so issuer URLs come from `keycloak.config.hostname`, not from the request.
+
+pprof is bound to `localhost:6060` in each pod; use `kubectl port-forward` to reach it.
 
 ### PostgreSQL Configuration
 
@@ -268,6 +286,7 @@ Create a production values file:
 
 # Use production images
 global:
+  environment: production
   imageRegistry: "your-registry.azurecr.io"
   imagePullSecrets:
     - name: registry-credentials
@@ -292,11 +311,14 @@ postgresql:
 # Keycloak
 keycloak:
   replicaCount: 2
+  devMode: false          # kc.sh start, not start-dev
+  realmImport:
+    enabled: false        # provision your own realm
   auth:
     adminPassword: "${KEYCLOAK_ADMIN_PASSWORD}"
   config:
     hostname: "auth.yourdomain.com"
-    httpEnabled: false
+    httpEnabled: true     # TLS terminates at the ingress
     httpsEnabled: true
   ingress:
     enabled: true

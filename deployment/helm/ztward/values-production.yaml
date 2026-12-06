@@ -2,6 +2,9 @@
 # This is a template - copy and customize for your environment
 
 global:
+  # Turns on the services' production checks and makes the chart refuse to
+  # render while any CHANGE-ME value below is left in place.
+  environment: production
   imageRegistry: "your-registry.azurecr.io"
   imagePullSecrets:
     - name: registry-credentials
@@ -10,6 +13,8 @@ global:
 # PostgreSQL - Production Configuration
 postgresql:
   enabled: true
+  tls:
+    enabled: true
   replicaCount: 1  # For production HA, consider PostgreSQL Operator
 
   auth:
@@ -56,6 +61,12 @@ redis:
 keycloak:
   enabled: true
   replicaCount: 2
+  devMode: false  # kc.sh start, not start-dev
+
+  # The bundled realm has demo users and known client secrets. Provision your
+  # own realm (see the Keycloak section of deployment/helm/README.md).
+  realmImport:
+    enabled: false
 
   auth:
     adminUser: admin
@@ -63,7 +74,7 @@ keycloak:
 
   config:
     hostname: "auth.yourdomain.com"
-    httpEnabled: false  # Use HTTPS in production
+    httpEnabled: true  # TLS terminates at the ingress (KC_PROXY=edge); Keycloak has no certificate of its own
 
   resources:
     limits:

@@ -359,3 +359,89 @@ Service names
 {{- define "ztward.envoy.serviceName" -}}
 {{- printf "%s-envoy" (include "ztward.fullname" .) }}
 {{- end }}
+
+{{/*
+Deployment environment for every service. "production" turns on the services'
+own production checks and the chart's value checks below.
+*/}}
+{{- define "ztward.environment" -}}
+{{- default "development" .Values.global.environment -}}
+{{- end }}
+
+{{- define "ztward.postgresqlTLSSecretName" -}}
+{{- default (printf "%s-postgresql-tls" (include "ztward.fullname" .)) .Values.postgresql.tls.secretName -}}
+{{- end }}
+
+{{- define "ztward.redisSecretName" -}}
+{{- printf "%s-redis-secret" (include "ztward.fullname" .) -}}
+{{- end }}
+
+{{/*
+Refuse to render a production release that still carries development settings:
+a credential shipped in this chart, the demo realm, or Keycloak in dev mode.
+*/}}
+{{- define "ztward.validateValues" -}}
+{{- /* Same reading as the services: case and whitespace ignored, "prod" accepted. */}}
+{{- /* A per-service override counts too: one production service means a production release. */}}
+{{- $envs := list (include "ztward.environment" .) (default "" .Values.keyAccess.config.environment) (default "" .Values.keyManager.config.environment) }}
+{{- $production := false }}
+{{- range $envs }}{{- if has (. | trim | lower) (list "production" "prod") }}{{- $production = true }}{{- end }}{{- end }}
+{{- if $production }}
+{{- $problems := list }}
+{{- $known := list "" "admin" "ztward" "keycloak_password" "ztward-key-manager-secret" "ztward-key-access-secret" "ztward-pap-secret" }}
+{{- $creds := dict }}
+{{- if and .Values.postgresql.enabled .Values.secrets.postgresql.create }}
+{{- $_ := set $creds "postgresql.auth.postgresPassword" .Values.postgresql.auth.postgresPassword }}
+{{- $_ := set $creds "postgresql.auth.password" .Values.postgresql.auth.password }}
+{{- end }}
+{{- /* Checked wherever the value is used, not only when the chart creates the Secret. */}}
+{{- if or .Values.secrets.ztward.create (and .Values.postgresql.enabled .Values.postgresql.initScripts.enabled) }}
+{{- $_ := set $creds "postgresql.auth.ztwardPassword" .Values.postgresql.auth.ztwardPassword }}
+{{- end }}
+{{- if .Values.secrets.ztward.create }}
+{{- if .Values.keyManager.enabled }}{{- $_ := set $creds "keyManager.config.oidcClientSecret" .Values.keyManager.config.oidcClientSecret }}{{- end }}
+{{- if .Values.keyAccess.enabled }}{{- $_ := set $creds "keyAccess.config.oidcClientSecret" (default .Values.keyAccess.config.oidcClientSecret (default (dict) .Values.keyAccess.config.oidc).clientSecret) }}{{- end }}
+{{- if .Values.pap.enabled }}{{- $_ := set $creds "pap.config.oidcClientSecret" .Values.pap.config.oidcClientSecret }}{{- end }}
+{{- end }}
+{{- if and .Values.keycloak.enabled .Values.secrets.keycloak.create }}
+{{- $_ := set $creds "keycloak.auth.adminPassword" .Values.keycloak.auth.adminPassword }}
+{{- end }}
+{{- if and .Values.redis.enabled .Values.redis.auth.enabled }}
+{{- $_ := set $creds "redis.auth.password" .Values.redis.auth.password }}
+{{- end }}
+{{- if .Values.keycloak.enabled }}
+{{- if .Values.keycloak.devMode }}
+{{- $problems = append $problems "keycloak.devMode must be false (Keycloak would run with start-dev)" }}
+{{- end }}
+{{- $kcHost := default .Values.keycloak.config.hostname .Values.keycloak.config.frontendUrl }}
+{{- if or (not $kcHost) (contains "localhost" $kcHost) }}
+{{- $problems = append $problems "keycloak.config.hostname (or frontendUrl) must be the public name; without it the issuer follows the request's Host header" }}
+{{- end }}
+{{- if .Values.keycloak.realmImport.enabled }}
+{{- $problems = append $problems "keycloak.realmImport.enabled must be false (the bundled realm has demo users and known client secrets)" }}
+{{- end }}
+{{- end }}
+{{- if .Values.keycloak.externalDatabase.enabled }}
+{{- $_ := set $creds "keycloak.externalDatabase.password" .Values.keycloak.externalDatabase.password }}
+{{- end }}
+{{- if and .Values.postgresql.enabled (not .Values.postgresql.tls.enabled) }}
+{{- $problems = append $problems "postgresql.tls.enabled must be true (connections to the bundled database are otherwise unencrypted)" }}
+{{- end }}
+{{- if .Values.keyManager.config.adminKey }}
+{{- $problems = append $problems "keyManager.config.adminKey must be empty (it is written into the pod spec); use keyManager.adminKey.useSecret" }}
+{{- end }}
+{{- if and .Values.redis.enabled (not .Values.redis.auth.enabled) }}
+{{- $problems = append $problems "redis.auth.enabled must be true" }}
+{{- end }}
+{{- range $name, $value := $creds }}
+{{- if or (has (toString $value) $known) (hasPrefix "CHANGE-ME" (toString $value)) (hasPrefix "<" (toString $value)) }}
+{{- $problems = append $problems (printf "%s is unset or still a default" $name) }}
+{{- else if lt (len (toString $value)) 12 }}
+{{- $problems = append $problems (printf "%s is shorter than 12 characters" $name) }}
+{{- end }}
+{{- end }}
+{{- if $problems }}
+{{- fail (printf "this is a production release (global.environment or a service environment) but:\n  - %s" (join "\n  - " $problems)) }}
+{{- end }}
+{{- end }}
+{{- end }}

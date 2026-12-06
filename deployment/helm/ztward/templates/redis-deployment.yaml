@@ -32,11 +32,24 @@ spec:
         securityContext:
           {{- toYaml .Values.security.containerSecurityContext | nindent 10 }}
         {{- if .Values.redis.auth.enabled }}
+        command:
+        - sh
+        - -c
+        - |
+          umask 077
+          printf 'requirepass "%s"\n' "$(printf %s "$REDIS_PASSWORD" | sed 's/[\\"]/\\&/g')" > /tmp/redis.conf
+          exec redis-server /tmp/redis.conf
         env:
         - name: REDIS_PASSWORD
           valueFrom:
             secretKeyRef:
-              name: {{ include "ztward.fullname" . }}-redis-secret
+              name: {{ include "ztward.redisSecretName" . }}
+              key: redis-password
+        # redis-cli in the probes reads its password from here.
+        - name: REDISCLI_AUTH
+          valueFrom:
+            secretKeyRef:
+              name: {{ include "ztward.redisSecretName" . }}
               key: redis-password
         {{- end }}
         ports:
