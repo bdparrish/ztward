@@ -35,6 +35,7 @@ type DEKUnwrappingService struct {
 	// allowUnboundPolicy lets requests without a policy binding through.
 	// Migration only: see verifyPolicyBinding.
 	allowUnboundPolicy bool
+	allowPlainEnvelope bool
 }
 
 // verifyPolicyBinding checks that policy is the policy the DEK was created
@@ -253,6 +254,11 @@ func (d *DEKUnwrappingService) validateUnwrapRequest(req *UnwrapDEKRequest) erro
 // encryptDEKForSubject encrypts the DEK using the subject's public key
 func (d *DEKUnwrappingService) encryptDEKForSubject(subjectKey *Key, subjectPublicKey crypto.PublicKey, dekBytes []byte, subject string) ([]byte, string, error) {
 	if shouldUseYubiKeyPlainEnvelope(subjectKey) {
+		// The "YubiKey" flag is metadata the client chose at registration, so
+		// it must not be able to switch off encryption on its own.
+		if !d.allowPlainEnvelope {
+			return nil, "", fmt.Errorf("client key asks for an unencrypted DEK envelope, which key_manager.allow_plain_client_envelope does not permit")
+		}
 		encoded, err := json.Marshal(yubiKeyPlainDEKEnvelope{
 			Version: yubiKeyPlainDEKEnvelopeVersion,
 			DEK:     base64.StdEncoding.EncodeToString(dekBytes),

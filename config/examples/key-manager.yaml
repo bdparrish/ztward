@@ -115,5 +115,20 @@ key_manager:
   # With it on, a wrapped DEK can be unwrapped under a policy it was not
   # created with. Refused in production.
   # allow_unbound_policy: true
+  # Let client keys registered as touch-required YubiKeys send and receive DEKs
+  # unencrypted inside TLS (ztdf-client --yk-require-touch, the WebAuthn
+  # sample). Off by default: the client picks that registration metadata, so
+  # without this switch any client could ask for its DEKs in the clear.
+  # allow_plain_client_envelope: true
+  # Key provider settings (software, hsm, smart_card, usb_token), applied once
+  # at startup. CreateKey requests can set only max_age_hours and slot. Without
+  # an entry here the smart card and token providers refuse to create keys.
+  # The PIN is a secret: mount this file accordingly.
+  # providers:
+  #   smart_card:
+  #     reader_backend: yubikey
+  #     device_id: "12345678"
+  #     pin: "<piv pin>"
+  #     slot: 9d
   seed_sample_data: false
   seed_data_path: /etc/ztward/key-manager-seed.yaml

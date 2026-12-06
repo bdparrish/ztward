@@ -80,7 +80,7 @@ func TestDEKUnwrappingService_EncryptDEKForSubject_YubiKeyEnvelopeFIPSWithTouchR
 		t.Fatalf("failed to generate rsa key: %v", err)
 	}
 
-	service := &DEKUnwrappingService{fipsEnabled: true}
+	service := &DEKUnwrappingService{fipsEnabled: true, allowPlainEnvelope: true}
 	dek := []byte("0123456789abcdef0123456789abcdef")
 	subjectKey := &Key{
 		KeyId: "client-key-yubikey-touch",
@@ -116,7 +116,7 @@ func TestDEKUnwrappingService_EncryptDEKForSubject_YubiKeyTouchRequiredUsesPlain
 		t.Fatalf("failed to generate rsa key: %v", err)
 	}
 
-	service := &DEKUnwrappingService{fipsEnabled: false}
+	service := &DEKUnwrappingService{fipsEnabled: false, allowPlainEnvelope: true}
 	dek := []byte("0123456789abcdef0123456789abcdef")
 	subjectKey := &Key{
 		KeyId: "client-key-yubikey-touch",

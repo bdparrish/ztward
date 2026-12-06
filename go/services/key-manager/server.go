@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"github.com/bdparrish/ztward/go/config"
 	"github.com/bdparrish/ztward/go/pkg/auth"
+	"github.com/bdparrish/ztward/go/pkg/grpcutil"
 	"github.com/bdparrish/ztward/go/pkg/security/encryption"
 	"sync"
 	"time"
@@ -100,6 +101,10 @@ func NewServer(encryptionAlgo encryption.Algorithm, cfg *config.Config) (*Server
 		}
 	}
 
+	if err := configureProviders(providerFactory, cfg.KeyManager.Providers); err != nil {
+		return nil, err
+	}
+
 	// Create rotation manager
 	rotationManager := NewDefaultKeyRotationManager(keyStore, providerFactory)
 
@@ -108,6 +113,10 @@ func NewServer(encryptionAlgo encryption.Algorithm, cfg *config.Config) (*Server
 	dekService.allowUnboundPolicy = cfg.KeyManager.AllowUnboundPolicy
 	if dekService.allowUnboundPolicy {
 		logger.Warn("key_manager.allow_unbound_policy is on: DEKs are released without verifying the policy binding when a client sends none")
+	}
+	dekService.allowPlainEnvelope = cfg.KeyManager.AllowPlainClientEnvelope
+	if dekService.allowPlainEnvelope {
+		logger.Warn("key_manager.allow_plain_client_envelope is on: client keys registered as touch-required YubiKeys exchange DEKs unencrypted inside the TLS channel")
 	}
 	logger.Info("DEK service initialized with client key store")
 
@@ -376,6 +385,38 @@ func (s *Server) GetAuthService() *auth.AuthService {
 	return s.authService
 }
 
+// requestProviderConfigKeys are the provider_config keys CreateKey accepts.
+var requestProviderConfigKeys = map[string]bool{
+	"max_age_hours": true,
+	"slot":          true,
+}
+
+// providerTypesByName maps key_manager.providers config names to providers.
+var providerTypesByName = map[string]KeyProviderType{
+	"software":   KeyProviderType_KEY_PROVIDER_TYPE_SOFTWARE,
+	"hsm":        KeyProviderType_KEY_PROVIDER_TYPE_HSM,
+	"smart_card": KeyProviderType_KEY_PROVIDER_TYPE_SMART_CARD,
+	"usb_token":  KeyProviderType_KEY_PROVIDER_TYPE_USB_TOKEN,
+}
+
+// configureProviders applies the server's provider settings at startup.
+func configureProviders(factory ProviderFactory, settings map[string]map[string]string) error {
+	for name, providerConfig := range settings {
+		providerType, ok := providerTypesByName[name]
+		if !ok {
+			return fmt.Errorf("key_manager.providers: unknown provider %q", name)
+		}
+		provider, err := factory.GetProvider(providerType)
+		if err != nil {
+			return fmt.Errorf("key_manager.providers.%s: %w", name, err)
+		}
+		if err := provider.Configure(providerConfig); err != nil {
+			return fmt.Errorf("key_manager.providers.%s: %w", name, err)
+		}
+	}
+	return nil
+}
+
 // CreateKey creates a new encryption key
 func (s *Server) CreateKey(ctx context.Context, req *CreateKeyRequest) (*CreateKeyResponse, error) {
 	logger.Debug("CreateKey called - Name: %s, Type: %v, Provider: %v",
@@ -392,12 +433,16 @@ func (s *Server) CreateKey(ctx context.Context, req *CreateKeyRequest) (*CreateK
 		return nil, status.Errorf(codes.Internal, "Failed to get provider: %v", err)
 	}
 
-	// Configure provider if needed
-	if len(req.ProviderConfig) > 0 {
-		err = provider.Configure(req.ProviderConfig)
-		if err != nil {
-			return nil, status.Errorf(codes.Internal, "Failed to configure provider: %v", err)
+	// The provider is shared by every request. Its device, PIN, reader and tool
+	// paths come from key_manager.providers in the server config; a request
+	// may set only per-key options.
+	for name := range req.ProviderConfig {
+		if !requestProviderConfigKeys[name] {
+			return nil, status.Errorf(codes.InvalidArgument, "provider_config key %q cannot be set by a request", name)
 		}
+	}
+	if slot, ok := req.ProviderConfig["slot"]; ok && !isPIVSlotIdentifier(slot) {
+		return nil, status.Errorf(codes.InvalidArgument, "provider_config slot %q is not a PIV slot", slot)
 	}
 
 	// Generate unique key ID
@@ -506,7 +551,7 @@ func (s *Server) ListKeys(ctx context.Context, req *ListKeysRequest) (*ListKeysR
 	// Apply pagination
 	totalCount := int64(len(keys))
 	pageSize := int(req.PageSize)
-	if pageSize == 0 {
+	if pageSize <= 0 {
 		pageSize = 50 // Default page size
 	}
 
@@ -523,10 +568,7 @@ func (s *Server) ListKeys(ctx context.Context, req *ListKeysRequest) (*ListKeysR
 		}
 	}
 
-	endIndex := startIndex + pageSize
-	if endIndex > len(keys) {
-		endIndex = len(keys)
-	}
+	startIndex, endIndex := grpcutil.PageBounds(startIndex, pageSize, len(keys))
 
 	var paginatedKeys []*Key
 	var nextPageToken string
@@ -665,7 +707,7 @@ func (s *Server) RewrapClientDEK(ctx context.Context, req *RewrapClientDEKReques
 	if isYubiKeyClientKey(clientKey) {
 		if recovered, recErr := recoverYubiKeySignedDEK(clientKey, req.GetClientWrappedDek()); recErr == nil {
 			plaintext = recovered
-		} else if shouldAllowYubiKeyPlainClientEnvelope(clientKey) {
+		} else if s.dekService.allowPlainEnvelope && shouldAllowYubiKeyPlainClientEnvelope(clientKey) {
 			// Plain passthrough is restricted to explicitly touch-required YubiKey registrations.
 			plaintext = req.GetClientWrappedDek()
 		} else {

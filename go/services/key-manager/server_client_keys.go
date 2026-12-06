@@ -4,12 +4,22 @@ import (
 	"context"
 	"fmt"
 	"github.com/bdparrish/ztward/go/pkg/auth"
+	"github.com/bdparrish/ztward/go/pkg/grpcutil"
 	"time"
 
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
 // RegisterClientKey registers a client's public key for DEK unwrapping
+// checkClientKeyMetadata refuses a registration that asks for the unencrypted
+// DEK envelope (a touch-required YubiKey) unless the server allows that mode.
+func checkClientKeyMetadata(metadata map[string]string, allowPlainEnvelope bool) error {
+	if !allowPlainEnvelope && shouldAllowYubiKeyPlainClientEnvelope(&Key{Metadata: metadata}) {
+		return fmt.Errorf("touch-required YubiKey client keys need key_manager.allow_plain_client_envelope on the server")
+	}
+	return nil
+}
+
 func (s *Server) RegisterClientKey(ctx context.Context, req *RegisterClientKeyRequest) (*RegisterClientKeyResponse, error) {
 	// Extract user claims from OIDC token
 	userClaims, err := auth.GetUserFromContext(ctx)
@@ -70,6 +80,14 @@ func (s *Server) RegisterClientKey(ctx context.Context, req *RegisterClientKeyRe
 		return &RegisterClientKeyResponse{
 			Success:      false,
 			ErrorMessage: fmt.Sprintf("key type %s is not allowed in FIPS mode", keyType),
+			Timestamp:    timestamppb.Now(),
+		}, nil
+	}
+
+	if err := checkClientKeyMetadata(req.Metadata, s.dekService != nil && s.dekService.allowPlainEnvelope); err != nil {
+		return &RegisterClientKeyResponse{
+			Success:      false,
+			ErrorMessage: err.Error(),
 			Timestamp:    timestamppb.Now(),
 		}, nil
 	}
@@ -232,22 +250,19 @@ func (s *Server) ListClientKeys(ctx context.Context, req *ListClientKeysRequest)
 
 	// Apply pagination
 	pageSize := int(req.PageSize)
-	if pageSize == 0 {
+	if pageSize <= 0 {
 		pageSize = 50 // Default page size
 	}
 
 	totalCount := len(keys)
-	startIndex := 0
+	var startIndex, endIndex int
 	// Simple pagination - in production, use proper token encoding
 	if req.PageToken != "" {
 		// For simplicity, using index as token
 		fmt.Sscanf(req.PageToken, "%d", &startIndex)
 	}
 
-	endIndex := startIndex + pageSize
-	if endIndex > totalCount {
-		endIndex = totalCount
-	}
+	startIndex, endIndex = grpcutil.PageBounds(startIndex, pageSize, totalCount)
 
 	var paginatedKeys []*Key
 	var nextPageToken string
@@ -356,21 +371,18 @@ func (s *Server) ListClients(ctx context.Context, req *ListClientsRequest) (*Lis
 
 	// Apply pagination
 	pageSize := int(req.PageSize)
-	if pageSize == 0 {
+	if pageSize <= 0 {
 		pageSize = 100 // Default page size
 	}
 
 	totalCount := len(clients)
-	startIndex := 0
+	var startIndex, endIndex int
 	// Simple pagination
 	if req.PageToken != "" {
 		fmt.Sscanf(req.PageToken, "%d", &startIndex)
 	}
 
-	endIndex := startIndex + pageSize
-	if endIndex > totalCount {
-		endIndex = totalCount
-	}
+	startIndex, endIndex = grpcutil.PageBounds(startIndex, pageSize, totalCount)
 
 	var paginatedClients []string
 	var nextPageToken string

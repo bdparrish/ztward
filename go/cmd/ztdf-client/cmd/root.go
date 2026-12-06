@@ -68,7 +68,7 @@ func init() {
 	rootCmd.PersistentFlags().StringVar(&clientKeyStorePath, "client-key-store", "", "Path for client key material/metadata storage")
 	rootCmd.PersistentFlags().StringVar(&yubiKeySlot, "yk-slot", "9d", "YubiKey PIV slot to use when --client-key-provider=yubikey")
 	rootCmd.PersistentFlags().StringVar(&yubiKeyPIN, "yk-pin", "", "YubiKey PIV PIN when --client-key-provider=yubikey (or set ZTWARD_YUBIKEY_PIN)")
-	rootCmd.PersistentFlags().BoolVar(&yubiKeyRequireTouch, "yk-require-touch", false, "Require YubiKey touch policy for private-key operations")
+	rootCmd.PersistentFlags().BoolVar(&yubiKeyRequireTouch, "yk-require-touch", false, "Require YubiKey touch policy for private-key operations (key-manager must set key_manager.allow_plain_client_envelope)")
 	rootCmd.PersistentFlags().StringVar(&yubiKeyPIVToolPath, "yk-piv-tool-path", "", "Path to yubico-piv-tool binary")
 	rootCmd.PersistentFlags().StringVar(&yubiKeyYKManPath, "yk-ykman-path", "", "Path to ykman binary")
 	rootCmd.PersistentFlags().BoolVarP(&verbose, "verbose", "v", false, "Verbose output")
