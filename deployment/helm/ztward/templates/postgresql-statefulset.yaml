@@ -33,6 +33,15 @@ spec:
         imagePullPolicy: {{ .Values.postgresql.image.pullPolicy }}
         securityContext:
           {{- toYaml .Values.security.containerSecurityContext | nindent 10 }}
+        {{- if .Values.postgresql.tls.enabled }}
+        args:
+        - -c
+        - ssl=on
+        - -c
+        - ssl_cert_file=/etc/postgresql/tls/tls.crt
+        - -c
+        - ssl_key_file=/etc/postgresql/tls/tls.key
+        {{- end }}
         env:
         - name: POSTGRES_DB
           value: {{ .Values.postgresql.auth.database | quote }}
@@ -79,15 +88,26 @@ spec:
           mountPath: /docker-entrypoint-initdb.d
           readOnly: true
         {{- end }}
+        {{- if .Values.postgresql.tls.enabled }}
+        - name: tls
+          mountPath: /etc/postgresql/tls
+          readOnly: true
+        {{- end }}
       volumes:
       {{- if not .Values.postgresql.persistence.enabled }}
       - name: data
         emptyDir: {}
       {{- end }}
+      {{- if .Values.postgresql.tls.enabled }}
+      - name: tls
+        secret:
+          secretName: {{ include "ztward.postgresqlTLSSecretName" . }}
+          defaultMode: 0440  # root-owned, group-readable through fsGroup: Postgres refuses a looser key
+      {{- end }}
       {{- if .Values.postgresql.initScripts.enabled }}
       - name: init-scripts
-        configMap:
-          name: {{ include "ztward.fullname" . }}-postgresql-init
+        secret:
+          secretName: {{ include "ztward.fullname" . }}-postgresql-init
       {{- end }}
       {{- with .Values.nodeSelector }}
       nodeSelector:

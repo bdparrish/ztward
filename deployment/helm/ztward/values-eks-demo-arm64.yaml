@@ -14,6 +14,11 @@
 #     Kubernetes secrets referenced below
 #   - ALB Ingress Controller is installed; TLS termination can be added later
 
+global:
+  # Every service runs as production; the chart refuses to render until the
+  # <placeholders> in this file are replaced.
+  environment: production
+
 cluster:
   name: demo-arm64
   region: us-east-2
@@ -42,7 +47,24 @@ secrets:
 # Public ingress (ALB, HTTP-only for now)
 # =============================================================================
 
+postgresql:
+  auth:
+    # Used by the database init script; must equal database-password in the
+    # externally managed ztward Secret.
+    ztwardPassword: "<ztward-database-password>"
+  tls:
+    enabled: true
+
+redis:
+  auth:
+    enabled: true
+    password: "<redis-password>"
+
 keycloak:
+  devMode: false
+  # Provision your own realm; the bundled one has demo users and known secrets.
+  realmImport:
+    enabled: false
   config:
     hostname: "auth.example.com"
     hostnamePort: "443"
@@ -125,7 +147,6 @@ envoy:
 
 keyAccess:
   config:
-    environment: production
     # Must match the ztward-key-access client secret in Keycloak. Services
     # refuse to start in production with the published development secrets.
     oidcClientSecret: "<key-access-secret>"
@@ -143,7 +164,6 @@ keyAccess:
 
 keyManager:
   config:
-    environment: production
     oidcClientSecret: "<key-manager-secret>"
   persistence:
     enabled: false

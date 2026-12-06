@@ -1,11 +1,11 @@
 {{- if and .Values.keycloak.enabled .Values.keycloak.realmImport.enabled }}
 apiVersion: v1
-kind: ConfigMap
+kind: Secret
 metadata:
   name: {{ .Values.keycloak.realmImport.configMapName }}
   labels:
     {{- include "ztward.keycloak.labels" . | nindent 4 }}
-data:
+stringData:
   realm-export.json: |
     {{- /* Keep the key-access client secret in the realm equal to the one key-access is given. */}}
     {{- $kasOIDC := default (dict) .Values.keyAccess.config.oidc }}

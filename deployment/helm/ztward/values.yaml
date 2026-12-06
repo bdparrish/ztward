@@ -13,6 +13,12 @@ global:
   # Namespace to deploy into (if not using helm --namespace)
   namespace: ztward
 
+  # Deployment environment for every service: development or production.
+  # production makes the services refuse development-only settings, and makes
+  # this chart refuse default credentials, the demo realm, Keycloak dev mode
+  # and Redis without a password.
+  environment: development
+
 # =============================================================================
 # Secret Management
 # =============================================================================
@@ -70,6 +76,13 @@ postgresql:
     # Ztward application user
     ztwardUser: ztward
     ztwardPassword: "ztward"  # CHANGE IN PRODUCTION
+
+  # TLS for the bundled database. The chart generates a self-signed certificate
+  # (clients use sslmode=require: encrypted, server not verified) unless
+  # secretName names a kubernetes.io/tls Secret of your own.
+  tls:
+    enabled: false
+    secretName: ""
 
   persistence:
     enabled: true
@@ -143,10 +156,13 @@ externalDatabase:
 keycloak:
   enabled: true
   realm: ztward
+  # true runs "kc.sh start-dev" (no hostname or TLS requirements, caching off).
+  # Set false for any reachable deployment: Keycloak then runs "kc.sh start".
+  devMode: true
   image:
     registry: docker.io
     repository: keycloak/keycloak
-    tag: "latest"
+    tag: "26.4"
     pullPolicy: IfNotPresent
 
   replicaCount: 1
@@ -165,7 +181,7 @@ keycloak:
   # Keycloak configuration
   config:
     hostname: "localhost"  # CHANGE IN PRODUCTION to your domain
-    hostnamePort: "8080"
+    hostnamePort: "8080"  # unused: Keycloak 26 takes the port from the request (or from a full URL in frontendUrl)
     httpEnabled: true
     issuerURL: ""
     # For production, enable HTTPS:
@@ -179,7 +195,7 @@ keycloak:
   # (see the Keycloak section of deployment/helm/README.md).
   realmImport:
     enabled: true
-    configMapName: keycloak-realm-config
+    configMapName: keycloak-realm-config  # name of the Secret holding the realm (it carries credentials)
 
   resources:
     limits:
@@ -221,7 +237,7 @@ platform:
 
   args:
     - --config=/etc/ztward/ztward.yaml
-    - --pprof-addr=:6060
+    - --pprof-addr=localhost:6060  # reach it with kubectl port-forward
 
   config:
     port: 50051
@@ -284,7 +300,7 @@ keyManager:
 
   args:
     - --config=/etc/ztward/ztward.yaml
-    - --pprof-addr=:6060
+    - --pprof-addr=localhost:6060  # reach it with kubectl port-forward
 
   config:
     port: 50052
@@ -367,11 +383,11 @@ keyAccess:
 
   args:
     - --config=/etc/ztward/ztward.yaml
-    - --pprof-addr=:6060
+    - --pprof-addr=localhost:6060  # reach it with kubectl port-forward
 
   config:
     port: 50053
-    environment: development
+    environment: ""  # defaults to global.environment
     serviceKeyCacheTTLSeconds: 15
     oidcClientSecret: "ztward-key-access-secret"  # CHANGE IN PRODUCTION: key-access uses it to authenticate to key-manager
     oidc:

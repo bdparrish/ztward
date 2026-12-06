@@ -11,7 +11,7 @@ data:
     service:
       name: key-access-server
       version: 1.0.0
-      environment: {{ default "development" .Values.keyAccess.config.environment | quote }}
+      environment: {{ default (include "ztward.environment" .) .Values.keyAccess.config.environment | quote }}
       service_key_cache_ttl_seconds: {{ default 300 .Values.keyAccess.config.serviceKeyCacheTTLSeconds }}
 
     server:
@@ -42,8 +42,6 @@ data:
     {{- $oidc := default (dict) .Values.keyAccess.config.oidc }}
     {{- $issuer := default (include "ztward.keycloak.issuerURL" .) $oidc.issuerURL }}
     {{- $clientID := default "ztward-key-access" $oidc.clientID }}
-    {{- $legacySecret := .Values.keyAccess.config.oidcClientSecret }}
-    {{- $clientSecret := default $legacySecret $oidc.clientSecret }}
     {{- $scopes := default (list "openid" "profile") $oidc.scopes }}
     {{- $allowInsecure := default false $oidc.allowInsecureIssuer }}
     {{- $skipClientID := default false $oidc.skipClientIDCheck }}
@@ -51,7 +49,7 @@ data:
       enabled: true
       issuer_url: {{ $issuer | quote }}
       client_id: {{ $clientID | quote }}
-      client_secret: {{ $clientSecret | quote }}
+      client_secret: ""  # supplied by ZTWARD_OIDC_CLIENT_SECRET from the Secret
       allow_insecure_issuer: {{ $allowInsecure }}
       skip_client_id_check: {{ $skipClientID }}
       scopes:

@@ -73,7 +73,13 @@ spec:
             secretKeyRef:
               name: {{ include "ztward.ztwardSecretName" . }}
               key: database-password
-        {{- if .Values.pap.config.cacheRedisPassword }}
+        {{- if and .Values.redis.enabled .Values.redis.auth.enabled }}
+        - name: ZTWARD_CACHE_REDIS_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: {{ include "ztward.redisSecretName" . }}
+              key: redis-password
+        {{- else if .Values.pap.config.cacheRedisPassword }}
         - name: ZTWARD_CACHE_REDIS_PASSWORD
           value: {{ .Values.pap.config.cacheRedisPassword | quote }}
         {{- end }}

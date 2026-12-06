@@ -50,10 +50,16 @@ spec:
           {{- toYaml .Values.security.containerSecurityContext | nindent 10 }}
         command:
         - /opt/keycloak/bin/kc.sh
+        {{- if .Values.keycloak.devMode }}
         - start-dev
+        {{- else }}
+        - start
+        {{- end }}
+        {{- if .Values.keycloak.realmImport.enabled }}
         - --import-realm
+        {{- end }}
         - --http-enabled={{ .Values.keycloak.config.httpEnabled }}
-        - --hostname-strict=false
+        - --hostname-strict={{ not .Values.keycloak.devMode }}
         env:
         - name: KC_DB
           value: postgres
@@ -63,10 +69,13 @@ spec:
         - name: KC_DB_USERNAME
           value: {{ .Values.keycloak.externalDatabase.user | quote }}
         - name: KC_DB_PASSWORD
-          value: {{ .Values.keycloak.externalDatabase.password | quote }}
+          valueFrom:
+            secretKeyRef:
+              name: {{ include "ztward.keycloakSecretName" . }}
+              key: db-password
         {{- else }}
         - name: KC_DB_URL
-          value: jdbc:postgresql://{{ include "ztward.postgresql.host" . }}:{{ .Values.postgresql.service.port }}/{{ .Values.postgresql.auth.database }}
+          value: jdbc:postgresql://{{ include "ztward.postgresql.host" . }}:{{ .Values.postgresql.service.port }}/{{ .Values.postgresql.auth.database }}{{ if .Values.postgresql.tls.enabled }}?sslmode=require{{ end }}
         - name: KC_DB_USERNAME
           value: {{ .Values.postgresql.auth.username | quote }}
         - name: KC_DB_PASSWORD
@@ -75,24 +84,11 @@ spec:
               name: {{ include "ztward.postgresqlSecretName" . }}
               key: password
         {{- end }}
-        {{- if .Values.keycloak.config.hostname }}
+        {{- /* A bare host name takes scheme and port from the request (X-Forwarded-*); a URL fixes all three. */}}
+        {{- with default .Values.keycloak.config.hostname .Values.keycloak.config.frontendUrl }}
         - name: KC_HOSTNAME
-          value: {{ .Values.keycloak.config.hostname | quote }}
-        {{- if .Values.keycloak.config.hostnamePort }}
-        - name: KC_HOSTNAME_PORT
-          value: {{ .Values.keycloak.config.hostnamePort | quote }}
+          value: {{ . | quote }}
         {{- end }}
-        {{- end }}
-        {{- if .Values.keycloak.config.frontendUrl }}
-        - name: KC_HOSTNAME_URL
-          value: {{ .Values.keycloak.config.frontendUrl | quote }}
-        {{- end }}
-        - name: KC_HOSTNAME_STRICT
-          value: "false"
-        - name: KC_HOSTNAME_STRICT_HTTPS
-          value: "false"
-        - name: KC_HOSTNAME_STRICT_BACKCHANNEL
-          value: "false"
         - name: KC_HOSTNAME_BACKCHANNEL_DYNAMIC
           value: "false"
         - name: KC_HTTP_ENABLED
@@ -105,17 +101,15 @@ spec:
           value: "0.0.0.0"
         - name: KC_HTTP_RELATIVE_PATH
           value: /
-        - name: KC_PROXY
-          value: "edge"
         - name: KC_PROXY_HEADERS
           value: "xforwarded"
         - name: KC_HEALTH_ENABLED
           value: "true"
         - name: KC_METRICS_ENABLED
           value: "true"
-        - name: KEYCLOAK_ADMIN
+        - name: KC_BOOTSTRAP_ADMIN_USERNAME
           value: {{ .Values.keycloak.auth.adminUser | quote }}
-        - name: KEYCLOAK_ADMIN_PASSWORD
+        - name: KC_BOOTSTRAP_ADMIN_PASSWORD
           valueFrom:
             secretKeyRef:
               name: {{ include "ztward.keycloakSecretName" . }}
@@ -154,8 +148,8 @@ spec:
       {{- if .Values.keycloak.realmImport.enabled }}
       volumes:
       - name: realm-config
-        configMap:
-          name: {{ .Values.keycloak.realmImport.configMapName }}
+        secret:
+          secretName: {{ .Values.keycloak.realmImport.configMapName }}
       {{- end }}
       {{- with .Values.nodeSelector }}
       nodeSelector:

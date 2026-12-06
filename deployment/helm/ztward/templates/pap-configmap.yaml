@@ -11,7 +11,7 @@ data:
     service:
       name: pap-server
       version: 1.0.0
-      environment: development
+      environment: {{ include "ztward.environment" . | quote }}
 
     server:
       host: "0.0.0.0"
@@ -27,15 +27,15 @@ data:
       port: {{ .Values.postgresql.service.port }}
       database: ztward_pap
       user: {{ .Values.postgresql.auth.ztwardUser }}
-      password: {{ .Values.postgresql.auth.ztwardPassword }}
+      password: ""  # supplied by ZTWARD_DATABASE_PASSWORD from the Secret
       {{- else if .Values.pap.config.database }}
       host: {{ .Values.pap.config.database.host }}
       port: {{ .Values.pap.config.database.port }}
       database: {{ .Values.pap.config.database.name }}
       user: {{ .Values.pap.config.database.user }}
-      password: {{ .Values.pap.config.database.password }}
+      password: ""  # supplied by ZTWARD_DATABASE_PASSWORD from the Secret
       {{- end }}
-      {{- if .Values.postgresql.enabled }}
+      {{- if and .Values.postgresql.enabled (not .Values.postgresql.tls.enabled) }}
       sslmode: disable
       {{- else }}
       sslmode: require
@@ -48,6 +48,7 @@ data:
       ttl: 10m
       redis:
         address: {{ include "ztward.redis.serviceName" . }}:{{ .Values.redis.service.port }}
+        password: ""  # supplied by ZTWARD_CACHE_REDIS_PASSWORD when Redis auth is on
         db: 0
         prefix: "ztward:pap:"
 
@@ -55,7 +56,7 @@ data:
       enabled: true
       issuer_url: {{ include "ztward.keycloak.issuerURL" . | quote }}
       client_id: ztward-pap
-      client_secret: {{ .Values.pap.config.oidcClientSecret }}
+      client_secret: ""  # supplied by ZTWARD_OIDC_CLIENT_SECRET from the Secret
       redirect_url: {{ default "http://localhost:8090/callback" .Values.pap.config.redirectUrl | quote }}
       allow_insecure_issuer: {{ default false .Values.pap.config.oidcAllowInsecureIssuer }}
       scopes:

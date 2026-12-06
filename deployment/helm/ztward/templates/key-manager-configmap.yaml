@@ -23,7 +23,7 @@ data:
     service:
       name: key-manager-server
       version: 1.0.0
-      environment: {{ default "development" .Values.keyManager.config.environment | quote }}
+      environment: {{ default (include "ztward.environment" .) .Values.keyManager.config.environment | quote }}
       service_key_cache_ttl_seconds: {{ default 300 .Values.keyManager.config.serviceKeyCacheTTLSeconds }}
 
     server:
@@ -47,15 +47,15 @@ data:
       port: {{ .Values.postgresql.service.port }}
       database: ztward_keymanager
       user: {{ .Values.postgresql.auth.ztwardUser }}
-      password: {{ .Values.postgresql.auth.ztwardPassword }}
+      password: ""  # supplied by ZTWARD_DATABASE_PASSWORD from the Secret
       {{- else if .Values.keyManager.config.database }}
       host: {{ .Values.keyManager.config.database.host }}
       port: {{ .Values.keyManager.config.database.port }}
       database: {{ .Values.keyManager.config.database.name }}
       user: {{ .Values.keyManager.config.database.user }}
-      password: {{ .Values.keyManager.config.database.password }}
+      password: ""  # supplied by ZTWARD_DATABASE_PASSWORD from the Secret
       {{- end }}
-      {{- if .Values.postgresql.enabled }}
+      {{- if and .Values.postgresql.enabled (not .Values.postgresql.tls.enabled) }}
       sslmode: disable
       {{- else }}
       sslmode: require
@@ -90,7 +90,7 @@ data:
       trusted_dek_client_cert_names:
         - {{ default (include "ztward.keyAccess.serviceName" .) .Values.keyAccess.keyManagerClientTLS.dnsName | quote }}
       {{- end }}
-      client_secret: {{ .Values.keyManager.config.oidcClientSecret }}
+      client_secret: ""  # supplied by ZTWARD_OIDC_CLIENT_SECRET from the Secret
       scopes:
         - openid
         - profile

@@ -11,7 +11,7 @@ data:
     service:
       name: platform-server
       version: 1.0.0
-      environment: development
+      environment: {{ include "ztward.environment" . | quote }}
       policy_cache_ttl_seconds: {{ default 5 .Values.platform.config.policyCacheTTLSeconds }}
 
     server:
@@ -28,15 +28,15 @@ data:
       port: {{ .Values.postgresql.service.port }}
       database: ztward_pap
       user: {{ .Values.postgresql.auth.ztwardUser }}
-      password: {{ .Values.postgresql.auth.ztwardPassword }}
+      password: ""  # supplied by ZTWARD_DATABASE_PASSWORD from the Secret
       {{- else }}
       host: {{ .Values.externalDatabase.host }}
       port: {{ .Values.externalDatabase.port }}
       database: ztward_pap
       user: {{ .Values.externalDatabase.username }}
-      password: {{ .Values.externalDatabase.password }}
+      password: ""  # supplied by ZTWARD_DATABASE_PASSWORD from the Secret
       {{- end }}
-      {{- if .Values.postgresql.enabled }}
+      {{- if and .Values.postgresql.enabled (not .Values.postgresql.tls.enabled) }}
       sslmode: disable
       {{- else }}
       sslmode: require
@@ -49,6 +49,7 @@ data:
       ttl: 10m
       redis:
         address: {{ include "ztward.redis.serviceName" . }}:{{ .Values.redis.service.port }}
+        password: ""  # supplied by ZTWARD_CACHE_REDIS_PASSWORD when Redis auth is on
         db: 0
         prefix: "ztward:policy:"
 
