@@ -174,9 +174,9 @@ func (c *Client) wrapStream(ctx context.Context, reader io.Reader, opts *WrapOpt
 // The unwrap process:
 //  1. Validates the manifest structure
 //  2. Unwraps the DEK using the Key Access Server (policy enforcement)
-//  3. Verifies the policy binding (if enabled)
+//  3. Verifies the policy binding
 //  4. Decrypts the payload with the DEK
-//  5. Verifies payload integrity (if enabled)
+//  5. Verifies payload integrity
 //  6. Returns the plaintext
 //
 // Example:
@@ -223,11 +223,10 @@ func (c *Client) Unwrap(ctx context.Context, tdo *TrustedDataObject, opts *Unwra
 		log.Fatal(err)
 	}
 
-	// Step 4: Verify policy binding (if requested)
-	if opts.VerifyPolicy && kao.PolicyBinding != nil {
-		if err := VerifyPolicyBinding(dek, encInfo.Policy, kao.PolicyBinding.Hash); err != nil {
-			return nil, fmt.Errorf("%s: %w", ErrMsgPolicyVerificationFailed, err)
-		}
+	// Step 5: Verify policy binding. The manifest is unsigned, so a missing
+	// binding fails rather than skipping the check.
+	if err := VerifyPolicyBinding(dek, encInfo.Policy, kao.GetPolicyBinding().GetHash()); err != nil {
+		return nil, fmt.Errorf("%s: %w", ErrMsgPolicyVerificationFailed, err)
 	}
 
 	if tdo.Payload == nil {
@@ -237,9 +236,6 @@ func (c *Client) Unwrap(ctx context.Context, tdo *TrustedDataObject, opts *Unwra
 		return nil, fmt.Errorf("%s: %s", ErrMsgInvalidZTDF, "missing encryption method")
 	}
 	if encInfo.Method.GetIsStreamable() && (encInfo.IntegrityInformation == nil || len(encInfo.IntegrityInformation.Segments) == 0) {
-		return nil, fmt.Errorf("%s: %s", ErrMsgInvalidZTDF, "missing encryption method or integrity information")
-	}
-	if opts.VerifyIntegrity && encInfo.IntegrityInformation == nil {
 		return nil, fmt.Errorf("%s: %s", ErrMsgInvalidZTDF, "missing encryption method or integrity information")
 	}
 
@@ -255,13 +251,13 @@ func (c *Client) Unwrap(ctx context.Context, tdo *TrustedDataObject, opts *Unwra
 	var plaintext []byte
 	if isSegmented {
 		var expectedRoot []byte
-		if opts.VerifyIntegrity && encInfo.IntegrityInformation.RootSignature != nil {
+		if encInfo.IntegrityInformation.RootSignature != nil {
 			expectedRoot, err = base64.StdEncoding.DecodeString(encInfo.IntegrityInformation.RootSignature.Sig)
 			if err != nil {
 				return nil, fmt.Errorf("failed to decode payload root signature: %w", err)
 			}
 		}
-		plaintext, err = decryptPayloadWithSegments(tdo.Payload.Data, dek, iv, encInfo.IntegrityInformation.Segments, expectedRoot)
+		plaintext, err = decryptPayloadWithSegments(tdo.Payload.Data, dek, iv, encInfo.IntegrityInformation.Segments, expectedRoot, opts.AllowUnkeyedIntegrity)
 		if err != nil {
 			return nil, err
 		}

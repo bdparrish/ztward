@@ -59,11 +59,24 @@ public final class CryptoUtils {
         }
     }
 
+    // Authenticated with every segment. The manifest is unsigned, so without it one segment could be
+    // presented as a whole single-blob payload (its nonce becomes the IV) and would open with a valid tag.
+    private static final byte[] SEGMENT_AAD = "ztdf-segment-v1".getBytes(StandardCharsets.US_ASCII);
+    // Separates the root signature from the policy binding, also an HMAC under the DEK.
+    private static final byte[] ROOT_SIGNATURE_LABEL = "ztdf-root-v1".getBytes(StandardCharsets.US_ASCII);
+
     public static byte[] decryptPayload(byte[] ciphertext, byte[] dek, byte[] iv) {
+        return decryptPayload(ciphertext, dek, iv, null);
+    }
+
+    private static byte[] decryptPayload(byte[] ciphertext, byte[] dek, byte[] iv, byte[] aad) {
         try {
             Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
             SecretKeySpec key = new SecretKeySpec(dek, "AES");
             cipher.init(Cipher.DECRYPT_MODE, key, new GCMParameterSpec(GCM_TAG_LENGTH_BITS, iv));
+            if (aad != null) {
+                cipher.updateAAD(aad);
+            }
             return cipher.doFinal(ciphertext);
         } catch (GeneralSecurityException e) {
             throw new CryptoException("decrypt", "Failed to decrypt payload", e);
@@ -75,7 +88,26 @@ public final class CryptoUtils {
             byte[] dek,
             byte[] baseNonce,
             List<IntegritySegment> segments,
-            byte[] expectedRootHash
+            byte[] expectedRootSignature
+    ) {
+        return decryptSegmentedPayload(payload, dek, baseNonce, segments, expectedRootSignature, false);
+    }
+
+    /**
+     * Decrypts a segmented payload and verifies its root signature: HMAC-SHA256 over the SHA-256 of the
+     * ciphertext, keyed with the DEK. Segment tags stop a segment being changed or moved, but not trailing
+     * segments being dropped from both payload and manifest.
+     *
+     * @param allowUnkeyed accept the bare hash, or no signature, as older writers produced; such a file
+     *                     can be truncated without detection
+     */
+    public static byte[] decryptSegmentedPayload(
+            byte[] payload,
+            byte[] dek,
+            byte[] baseNonce,
+            List<IntegritySegment> segments,
+            byte[] expectedRootSignature,
+            boolean allowUnkeyed
     ) {
         if (segments == null || segments.isEmpty()) {
             throw new CryptoException("decrypt", "Missing integrity segments for segmented payload");
@@ -102,7 +134,16 @@ public final class CryptoUtils {
             }
 
             byte[] nonce = deriveChunkNonce(baseNonce, i);
-            byte[] chunkPlain = decryptPayload(chunkCipher, dek, nonce);
+            byte[] chunkPlain;
+            try {
+                chunkPlain = decryptPayload(chunkCipher, dek, nonce, SEGMENT_AAD);
+            } catch (CryptoException e) {
+                if (!allowUnkeyed) {
+                    throw e;
+                }
+                // Older writers sealed segments without the label.
+                chunkPlain = decryptPayload(chunkCipher, dek, nonce);
+            }
             chunks.add(chunkPlain);
             hasher.update(chunkCipher);
         }
@@ -111,10 +152,12 @@ public final class CryptoUtils {
             throw new CryptoException("decrypt", "Encrypted payload contains extra data beyond declared segments");
         }
 
-        if (expectedRootHash != null && expectedRootHash.length > 0) {
-            byte[] actualRoot = hasher.digest();
-            if (!MessageDigest.isEqual(actualRoot, expectedRootHash)) {
-                throw new CryptoException("decrypt", "Payload integrity verification failed");
+        byte[] actualRoot = hasher.digest();
+        byte[] expected = expectedRootSignature == null ? new byte[0] : expectedRootSignature;
+        if (!MessageDigest.isEqual(hmacSha256(dek, ROOT_SIGNATURE_LABEL, actualRoot), expected)) {
+            boolean unkeyed = expected.length == 0 || MessageDigest.isEqual(actualRoot, expected);
+            if (!allowUnkeyed || !unkeyed) {
+                throw new CryptoException("decrypt", "Payload root signature verification failed");
             }
         }
 
@@ -130,13 +173,19 @@ public final class CryptoUtils {
     }
 
     public static byte[] calculatePolicyBinding(byte[] dek, String policyBase64) {
+        return hmacSha256(dek, policyBase64.getBytes());
+    }
+
+    private static byte[] hmacSha256(byte[] key, byte[]... parts) {
         try {
             Mac mac = Mac.getInstance("HmacSHA256");
-            mac.init(new SecretKeySpec(dek, "HmacSHA256"));
-            mac.update(policyBase64.getBytes());
+            mac.init(new SecretKeySpec(key, "HmacSHA256"));
+            for (byte[] part : parts) {
+                mac.update(part);
+            }
             return mac.doFinal();
         } catch (GeneralSecurityException e) {
-            throw new CryptoException("hmac", "Failed to calculate policy binding", e);
+            throw new CryptoException("hmac", "Failed to calculate HMAC", e);
         }
     }
 
@@ -228,7 +277,10 @@ public final class CryptoUtils {
     }
 
     public static boolean verifyPolicyBinding(byte[] dek, String policyBase64, String expectedBase64) {
-        byte[] actual = calculatePolicyBinding(dek, policyBase64);
+        if (expectedBase64 == null || expectedBase64.isBlank()) {
+            return false;
+        }
+        byte[] actual = calculatePolicyBinding(dek, policyBase64 == null ? "" : policyBase64);
         byte[] expected = Base64.getDecoder().decode(expectedBase64);
         return MessageDigest.isEqual(actual, expected);
     }

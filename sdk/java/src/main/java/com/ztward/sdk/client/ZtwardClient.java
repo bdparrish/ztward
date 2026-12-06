@@ -132,6 +132,14 @@ public final class ZtwardClient {
     }
 
     public byte[] unwrap(byte[] ztdfBlob) {
+        return unwrap(ztdfBlob, false);
+    }
+
+    /**
+     * @param allowUnkeyedIntegrity open a segmented file written before the root signature was keyed with
+     *                              the DEK; such a file can be truncated without detection
+     */
+    public byte[] unwrap(byte[] ztdfBlob, boolean allowUnkeyedIntegrity) {
         ensureInitialized();
         ZtdfFile ztdfFile = ZtdfParser.parse(ztdfBlob);
         ZtdfManifest manifest = ztdfFile.manifest();
@@ -171,15 +179,12 @@ public final class ZtwardClient {
                 config.isFipsEnabled()
         );
 
+        // The manifest is unsigned: a missing binding fails rather than skipping the check.
         ZtdfManifest.PolicyBinding policyBinding = keyAccess.policyBinding();
-        if (policyBinding != null && policyBinding.hash() != null && !policyBinding.hash().isBlank()
-                && manifest.encryptionInformation().policy() != null) {
-            boolean valid = CryptoUtils.verifyPolicyBinding(dek,
-                    manifest.encryptionInformation().policy(),
-                    policyBinding.hash());
-            if (!valid) {
-                throw new IllegalStateException("Policy binding verification failed");
-            }
+        if (!CryptoUtils.verifyPolicyBinding(dek,
+                manifest.encryptionInformation().policy(),
+                policyBinding == null ? null : policyBinding.hash())) {
+            throw new IllegalStateException("Policy binding verification failed");
         }
 
         byte[] iv = Base64.getDecoder().decode(manifest.encryptionInformation().method().iv());
@@ -193,7 +198,7 @@ public final class ZtwardClient {
             List<IntegritySegment> segments = toIntegritySegments(manifest);
             byte[] rootHash = rootHash(manifest);
             plaintext = CryptoUtils.decryptSegmentedPayload(
-                    ztdfFile.payload(), dek, iv, segments, rootHash
+                    ztdfFile.payload(), dek, iv, segments, rootHash, allowUnkeyedIntegrity
             );
         } else {
             plaintext = CryptoUtils.decryptPayload(ztdfFile.payload(), dek, iv);

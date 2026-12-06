@@ -83,15 +83,24 @@ This call performs several operations:
 
 ## 6. Compute Payload Integrity
 
-File: `sdk/go/ztdf/crypto.go`, function `CalculatePayloadHash`
+File: `sdk/go/ztdf/crypto.go`, function `encryptPayloadStream`
 
-```go
-payloadHash := CalculatePayloadHash(encryptedPayload)
-```
-
-- SHA‑256 over the ciphertext.
-- Added to `Manifest.EncryptionInformation.IntegrityInformation` so
-  consumers can ensure the payload is intact.
+- Each segment is sealed with AES-GCM under a nonce derived from its index,
+  so a segment cannot be changed or moved. The label `ztdf-segment-v1` is
+  authenticated with every segment (as GCM additional data), so a segment
+  cannot be passed off as a whole single-blob payload by editing the
+  unsigned manifest.
+- The root signature is `HMAC-SHA256(DEK, "ztdf-root-v1" || SHA-256(ciphertext))`, stored in
+  `IntegrityInformation.RootSignature` with `alg: HS256`. Keying it with the
+  DEK is what stops trailing segments being dropped from both payload and
+  manifest: an unkeyed hash can simply be recomputed.
+- Every SDK verifies the root signature when it opens a segmented file. Files
+  written before the signature was keyed carry a bare SHA-256 and are refused
+  unless the reader opts in (`--allow-unkeyed-integrity`,
+  `AllowUnkeyedIntegrity`, `allowUnkeyedIntegrity`, `allow_unkeyed_integrity`);
+  such a file can be truncated without detection. Its segments also lack the
+  label, so one of them can still be presented as a single-blob file to any
+  reader, with or without the opt-in. Re-wrap old segmented files.
 
 ## 7. Assemble the Manifest Structure
 

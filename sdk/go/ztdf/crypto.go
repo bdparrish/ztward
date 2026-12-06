@@ -299,7 +299,7 @@ func encryptPayloadStream(reader io.Reader, dek []byte) (*payloadEncryptionResul
 		n, readErr := reader.Read(buf)
 		if n > 0 {
 			nonceForChunk := deriveChunkNonce(baseNonce, chunkIndex)
-			chunkCipher := gcm.Seal(nil, nonceForChunk, buf[:n], nil)
+			chunkCipher := gcm.Seal(nil, nonceForChunk, buf[:n], segmentAAD)
 			buffer.Write(chunkCipher)
 			rootHasher.Write(chunkCipher)
 
@@ -324,7 +324,7 @@ func encryptPayloadStream(reader io.Reader, dek []byte) (*payloadEncryptionResul
 
 	if len(result.Segments) == 0 {
 		nonceForChunk := deriveChunkNonce(baseNonce, 0)
-		chunkCipher := gcm.Seal(nil, nonceForChunk, []byte{}, nil)
+		chunkCipher := gcm.Seal(nil, nonceForChunk, []byte{}, segmentAAD)
 		buffer.Write(chunkCipher)
 		rootHasher.Write(chunkCipher)
 		chunkHash := sha256.Sum256(chunkCipher)
@@ -338,11 +338,33 @@ func encryptPayloadStream(reader io.Reader, dek []byte) (*payloadEncryptionResul
 	}
 
 	result.Ciphertext = buffer.Bytes()
-	result.PayloadHash = rootHasher.Sum(nil)
+	result.PayloadHash = rootSignature(dek, rootHasher.Sum(nil))
 	return result, nil
 }
 
+// segmentAAD is authenticated with every segment. The manifest is unsigned, so
+// without it one segment could be presented as a whole single-blob payload
+// (its nonce becomes the IV) and would open with a valid tag.
+var segmentAAD = []byte("ztdf-segment-v1")
+
+// rootSignatureLabel separates the root signature from the policy binding,
+// which is also an HMAC under the DEK.
+const rootSignatureLabel = "ztdf-root-v1"
+
+// rootSignature keys the payload's root hash with the DEK. Segment tags stop
+// a segment being changed or moved, but not trailing segments being dropped
+// from both payload and manifest; an unkeyed hash can simply be recomputed.
+func rootSignature(dek, cipherRoot []byte) []byte {
+	mac := hmac.New(sha256.New, dek)
+	mac.Write([]byte(rootSignatureLabel))
+	mac.Write(cipherRoot)
+	return mac.Sum(nil)
+}
+
 // DecryptPayload decrypts ciphertext with AES-256-GCM using the provided DEK and IV.
+//
+// It checks only the GCM tag: it does not verify a root signature or policy
+// binding and accepts unlabelled segments. Use Client.Unwrap to open a ZTDF.
 //
 // Example:
 //
@@ -357,10 +379,10 @@ func DecryptPayload(ciphertext, dek, iv []byte) ([]byte, error) {
 		SegmentSize:          int32(len(ciphertext)),
 		EncryptedSegmentSize: int32(len(ciphertext)),
 	}
-	return decryptPayloadWithSegments(ciphertext, dek, iv, []*models.EncryptionInformation_IntegrityInformation_Segment{segment}, nil)
+	return decryptPayloadWithSegments(ciphertext, dek, iv, []*models.EncryptionInformation_IntegrityInformation_Segment{segment}, nil, true)
 }
 
-func decryptPayloadWithSegments(ciphertext, dek, iv []byte, segments []*models.EncryptionInformation_IntegrityInformation_Segment, expectedRootHash []byte) ([]byte, error) {
+func decryptPayloadWithSegments(ciphertext, dek, iv []byte, segments []*models.EncryptionInformation_IntegrityInformation_Segment, expectedRootHash []byte, allowUnkeyed bool) ([]byte, error) {
 	block, err := aes.NewCipher(dek)
 	if err != nil {
 		return nil, fmt.Errorf("failed to create AES cipher: %w", err)
@@ -392,7 +414,11 @@ func decryptPayloadWithSegments(ciphertext, dek, iv []byte, segments []*models.E
 		}
 
 		nonceForChunk := deriveChunkNonce(iv, uint32(idx))
-		chunkPlaintext, err := gcm.Open(nil, nonceForChunk, chunkCipher, nil)
+		chunkPlaintext, err := gcm.Open(nil, nonceForChunk, chunkCipher, segmentAAD)
+		if err != nil && allowUnkeyed {
+			// Older writers sealed segments without the label.
+			chunkPlaintext, err = gcm.Open(nil, nonceForChunk, chunkCipher, nil)
+		}
 		if err != nil {
 			return nil, fmt.Errorf("failed to decrypt payload segment: %w", err)
 		}
@@ -420,11 +446,12 @@ func decryptPayloadWithSegments(ciphertext, dek, iv []byte, segments []*models.E
 		return nil, errors.New("encrypted payload has extra bytes beyond declared segments")
 	}
 
-	if len(expectedRootHash) > 0 {
-		cipherRoot := cipherRootHasher.Sum(nil)
-		plainRoot := plainRootHasher.Sum(nil)
-		if !hmac.Equal(cipherRoot, expectedRootHash) && !hmac.Equal(plainRoot, expectedRootHash) {
-			return nil, errors.New("payload hash mismatch")
+	cipherRoot := cipherRootHasher.Sum(nil)
+	if !hmac.Equal(rootSignature(dek, cipherRoot), expectedRootHash) {
+		// Older writers stored a bare hash (of ciphertext or plaintext) or nothing.
+		unkeyed := len(expectedRootHash) == 0 || hmac.Equal(cipherRoot, expectedRootHash) || hmac.Equal(plainRootHasher.Sum(nil), expectedRootHash)
+		if !allowUnkeyed || !unkeyed {
+			return nil, errors.New("payload root signature mismatch")
 		}
 	}
 
@@ -673,7 +700,7 @@ func CalculatePolicyBinding(dek []byte, policyBase64 string) string {
 //	}
 func VerifyPolicyBinding(dek []byte, policyBase64 string, expectedHash string) error {
 	calculatedHash := CalculatePolicyBinding(dek, policyBase64)
-	if calculatedHash != expectedHash {
+	if !hmac.Equal([]byte(calculatedHash), []byte(expectedHash)) {
 		return fmt.Errorf("policy binding verification failed: HMAC mismatch")
 	}
 	return nil

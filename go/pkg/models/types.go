@@ -63,10 +63,13 @@ type WrapOptions struct {
 
 // UnwrapOptions for customizing unwrap operations
 type UnwrapOptions struct {
-	Resource        string            // Resource name for ABAC
-	VerifyIntegrity bool              // Verify payload integrity
-	VerifyPolicy    bool              // Verify policy binding
-	Context         map[string]string // Additional context for ABAC
+	Resource        string // Resource name for ABAC
+	VerifyIntegrity bool   // Deprecated: payload integrity is always verified
+	// AllowUnkeyedIntegrity opens files written before the root signature was
+	// keyed with the DEK. Such a file can be truncated without detection.
+	AllowUnkeyedIntegrity bool
+	VerifyPolicy          bool              // Deprecated: the policy binding is always verified when present
+	Context               map[string]string // Additional context for ABAC
 }
 
 // Attribute represents a data attribute

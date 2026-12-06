@@ -43,11 +43,15 @@ type UnwrapOptions struct {
 	// Client private key path
 	ClientPrivateKeyPath string
 
-	// Whether to verify payload integrity (default: true)
+	// Deprecated: payload integrity is always verified.
 	VerifyIntegrity bool
 
-	// Whether to verify policy binding (default: true)
+	// Deprecated: the policy binding is always verified when present.
 	VerifyPolicy bool
+
+	// AllowUnkeyedIntegrity opens files written before the root signature was
+	// keyed with the DEK. Such a file can be truncated without detection.
+	AllowUnkeyedIntegrity bool
 }
 
 // Attribute represents a data attribute for ZTDF policy

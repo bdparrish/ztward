@@ -13,9 +13,10 @@ import yauzl from 'yauzl';
 import { PassThrough } from 'stream';
 import { finished } from 'stream/promises';
 import { createReadStream, createWriteStream } from 'fs';
-import { readFile, stat as statFile } from 'fs/promises';
+import { readFile, rename, rm, stat as statFile } from 'fs/promises';
 import {
   createHash,
+  randomBytes,
   createCipheriv,
   createDecipheriv,
   publicEncrypt,
@@ -446,14 +447,17 @@ export class ZtdfClient {
         dek,
         baseNonce,
         segments,
-        integrityInfo?.rootSignature?.sig
+        integrityInfo?.rootSignature?.sig,
+        options.allowUnkeyedIntegrity === true
       );
     } else {
       const iv = base64ToBytes(method.iv);
       plaintext = await decryptPayload(payload, dek, iv);
 
-      if (integrityInfo && options.verifyIntegrity !== false && manifest.payloadHash) {
-        const payloadHash = base64ToBytes(manifest.payloadHash);
+      // The GCM tag already authenticates a single-segment payload; this checks
+      // the plaintext hash the writer recorded.
+      if (integrityInfo?.rootSignature?.sig) {
+        const payloadHash = base64ToBytes(integrityInfo.rootSignature.sig);
         const isValid = await verifyPayloadHash(plaintext, payloadHash);
         if (!isValid) {
           throw new Error('Payload integrity check failed');
@@ -462,14 +466,9 @@ export class ZtdfClient {
       }
     }
 
-    // Verify policy binding if provided
-    const policyBindingValue = keyAccess.policyBinding
-      ? (typeof keyAccess.policyBinding === 'string'
-        ? keyAccess.policyBinding
-        : keyAccess.policyBinding.hash)
-      : null;
-    if (policyBindingValue && options.verifyPolicy !== false) {
-      const isValid = await verifyPolicyBinding(dek, encInfo.policy, policyBindingValue);
+    // Verify policy binding; a manifest without one is rejected
+    if (options.verifyPolicy !== false) {
+      const isValid = await verifyPolicyBinding(dek, encInfo.policy, policyBindingHash(keyAccess));
       if (!isValid) {
         throw new Error('Policy binding verification failed');
       }
@@ -510,8 +509,8 @@ export class ZtdfClient {
     const wrappedKey = keyAccess.wrappedKey;
     const dek = await decryptDEK(this.currentKeyPair.privateKey, wrappedKey);
 
-    if (keyAccess.policyBinding && options.verifyPolicy !== false && encInfo.policy) {
-      const isValid = await verifyPolicyBinding(dek, encInfo.policy, keyAccess.policyBinding);
+    if (options.verifyPolicy !== false) {
+      const isValid = await verifyPolicyBinding(dek, encInfo.policy, policyBindingHash(keyAccess));
       if (!isValid) {
         throw new Error('Policy binding verification failed');
       }
@@ -520,17 +519,25 @@ export class ZtdfClient {
 
     const payloadStream = await this._openZipEntryStream(ztdfPath, '0.payload');
     const verifyIntegrity = options.verifyIntegrity !== false && encInfo.integrityInformation;
-    const expectedHash = verifyIntegrity && !encInfo.method?.isStreamable && manifest.payloadHash
-      ? base64ToBytes(manifest.payloadHash)
-      : null;
+    const recordedHash = encInfo.integrityInformation?.rootSignature?.sig;
+    const expectedHash = verifyIntegrity && recordedHash ? base64ToBytes(recordedHash) : null;
 
-    await this._decryptPayloadStream({
-      payloadStream,
-      dek,
-      iv: base64ToBytes(encInfo.method.iv),
-      outputPath,
-      expectedHash,
-    });
+    // GCM releases plaintext before the tag is checked. Decrypt to a private
+    // temporary file and only give it the real name once the tag verifies.
+    const partialPath = `${outputPath}.${randomBytes(8).toString('hex')}.partial`;
+    try {
+      await this._decryptPayloadStream({
+        payloadStream,
+        dek,
+        iv: base64ToBytes(encInfo.method.iv),
+        outputPath: partialPath,
+        expectedHash,
+      });
+      await rename(partialPath, outputPath);
+    } catch (error) {
+      await rm(partialPath, { force: true });
+      throw error;
+    }
 
     this._log(`File decrypted successfully to ${outputPath}`);
 
@@ -788,7 +795,7 @@ export class ZtdfClient {
     const dekBuffer = Buffer.from(dek);
     const ivBuffer = Buffer.from(iv);
     const decipher = createDecipheriv('aes-256-gcm', dekBuffer, ivBuffer);
-    const output = createWriteStream(outputPath);
+    const output = createWriteStream(outputPath, { mode: 0o600, flags: 'wx' });
     const hash = expectedHash ? createHash('sha256') : null;
 
     return new Promise((resolve, reject) => {
